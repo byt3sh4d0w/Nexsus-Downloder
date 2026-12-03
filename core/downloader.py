@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .scheduler import DONE, WAIT, PREEMPT_FACTOR, PREEMPT_COOLDOWN, RangeScheduler
-from .security import validate_download_url, refuse_https_downgrade, DowngradeRefused, MAX_REDIRECTS
+from .security import validate_download_url, MAX_REDIRECTS
 from .version import APP_VERSION
 
 
@@ -83,12 +83,6 @@ class _ExpiredError(Exception):
 EXPIRED_CODES = (401, 403, 410, 416)
 
 
-def _check_redirect(start_url, final_url):
-    """A redirect may never downgrade HTTPS to plain HTTP: the user asked for an encrypted transfer."""
-    if urlparse(start_url).scheme.lower() == "https" and urlparse(final_url).scheme.lower() == "http":
-        raise _NonRetryableError("Refused: the server redirected this HTTPS link to an unencrypted HTTP address.")
-
-
 def _classify(exc):
     """-> 'invalid' | 'expired' | 'transient' (walks the exception chain)."""
     e = exc
@@ -97,7 +91,7 @@ def _classify(exc):
             break
         if isinstance(e, _ExpiredError):
             return "expired"
-        if isinstance(e, (_NonRetryableError, DowngradeRefused)):
+        if isinstance(e, _NonRetryableError):
             return "invalid"
         if isinstance(e, httpx.HTTPStatusError):
             code = e.response.status_code
@@ -178,7 +172,8 @@ class Downloader:
         self._samples = deque(maxlen=10)
         self._last_emit = 0.0
         self._rate_lock = threading.Lock()
-        self._rate_next = 0.0         # perf_counter time at which the bytes charged so far would be fully sent
+        self._rate_start = time.perf_counter()
+        self._rate_bytes = 0
         self._network_used = set()
         self._network_use_counts = {}
         self._network_plan = {}
@@ -312,24 +307,21 @@ class Downloader:
                     self.info.speed = sum(recent) / len(recent)
         self._emit()
 
-    RATE_BURST = 0.1       # seconds of unused credit the limiter may bank (e.g. across a pause)
-
-    def _rate_wait(self, nbytes):
-        """Job-wide speed limit shared by every worker. Each call reserves nbytes/limit seconds on a single
-        monotonic timeline and sleeps until its slot, so the total honours the limit however many connections run.
-        Call it BEFORE the bytes are written/counted so progress never runs ahead of the budget. The sleep is sliced
-        on the stop event: stop() is never delayed by a throttle."""
-        limit = self.speed_limit_bps
-        if limit <= 0 or nbytes <= 0:
+    def _rate_wait(self, delta_bytes):
+        if self.speed_limit_bps <= 0 or delta_bytes <= 0:
             return
         with self._rate_lock:
-            slot = max(self._rate_next, time.perf_counter() - self.RATE_BURST) + nbytes / limit
-            self._rate_next = slot
-        while not self._stop.is_set():
-            left = slot - time.perf_counter()
-            if left <= 0:
-                return
-            self._stop.wait(min(left, 0.1))
+            now = time.perf_counter()
+            elapsed = now - self._rate_start
+            if elapsed >= 1.0:
+                self._rate_start = now
+                self._rate_bytes = 0
+                elapsed = 0.0
+            self._rate_bytes += int(delta_bytes)
+            expected = self._rate_bytes / self.speed_limit_bps
+            delay = expected - elapsed
+        if delay > 0:
+            time.sleep(min(delay, 0.25))
 
     def _local_ipv4s(self):
         if self.monitor is not None and hasattr(self.monitor, "local_ipv4s"):
@@ -369,7 +361,6 @@ class Downloader:
                 verify=True,
                 timeout=timeout,
                 headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
-                event_hooks={"request": [refuse_https_downgrade(self.url)]},
                 transport=transport,
                 # A proxy would collapse traffic onto the proxy route and defeat
                 # per-adapter source binding, so explicit multi-network requests
@@ -382,7 +373,6 @@ class Downloader:
             verify=True,
             timeout=timeout,
             headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
-            event_hooks={"request": [refuse_https_downgrade(self.url)]},
         )
 
     def _probe_once(self, bind_ip=None):
@@ -393,7 +383,6 @@ class Downloader:
                 final_url = str(r.url)
                 if urlparse(final_url).scheme.lower() not in ("http", "https"):
                     raise ValueError("Redirected to an unsupported URL scheme.")
-                _check_redirect(self.url, final_url)
                 total = int(r.headers.get("content-length", "0") or 0)
                 ranges = r.headers.get("accept-ranges", "").lower() == "bytes"
                 ctype = r.headers.get("content-type", "")
@@ -409,7 +398,6 @@ class Downloader:
                 final_url = str(r.url)
                 if urlparse(final_url).scheme.lower() not in ("http", "https"):
                     raise ValueError("Redirected to an unsupported URL scheme.")
-                _check_redirect(self.url, final_url)
                 self.security["tls_verified"] = final_url.lower().startswith("https://")
                 ctype = r.headers.get("content-type", "")
                 content_range = r.headers.get("content-range", "")
@@ -520,17 +508,16 @@ class Downloader:
         self._emit(force=True)
 
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        if self._existing_file_is_verified():
+        if self.info.total > 0 and os.path.exists(self.path) and os.path.getsize(self.path) == self.info.total:
             self.info.done = self.info.total
             self.info.status = "COMPLETED"
             self.info.speed = 0.0
             self._emit(force=True)
             return
 
-        multi = bool(ranges) and self.info.total > self.MIN_CHUNK and self.connections > 1
-        self._check_disk_space(self.info.total, multi)
+        self._check_disk_space(self.info.total)
 
-        if not multi:
+        if not ranges or self.info.total <= self.MIN_CHUNK or self.connections == 1:
             self._single(final_url)
         else:
             try:
@@ -540,7 +527,7 @@ class Downloader:
                 # data and fall back to one safe, sequential stream.
                 if self._stop.is_set():
                     return
-                self._clear_partdir(self.path + ".parts")
+                shutil.rmtree(self.path + ".parts", ignore_errors=True)
                 self.info.network_mode = "AUTO"
                 self.info.range_supported = False
                 self.info.done = 0
@@ -548,41 +535,11 @@ class Downloader:
                 self._emit(force=True)
                 self._single(final_url)
 
-    def _existing_file_is_verified(self):
-        """A file already at the destination counts as this download only when the server's Content-MD5
-        proves it. A matching size alone never does: the file may be anything. Otherwise the normal
-        download runs and replaces it atomically once the new content is complete and verified."""
-        if not (self.info.total > 0 and self.info.content_md5 and os.path.isfile(self.path)
-                and os.path.getsize(self.path) == self.info.total):
-            return False
-        try:
-            self._check_integrity(self.path)
-            return True
-        except Exception:
-            return False
-
-    @staticmethod
-    def _clear_partdir(partdir):
-        """Remove what this app wrote into a .parts folder (numbered parts, layout, temp files) and the folder
-        itself only if that leaves it empty: anything else in there is not ours to delete."""
-        try:
-            for fn in os.listdir(partdir):
-                if re.fullmatch(r"\d+\.part|layout\.txt|.*\.tmp", fn):
-                    Downloader._remove_quiet(os.path.join(partdir, fn))
-            os.rmdir(partdir)
-        except OSError:
-            pass
-
-    def _check_disk_space(self, total, multi=False):
+    def _check_disk_space(self, total):
         """Priority 5.17 — fail clearly, before writing anything, instead of
-        letting the disk fill mid-transfer. Multi-connection mode keeps every part until the merged file is
-        complete, so it needs the remaining download plus a full-size merge copy."""
+        letting the disk fill mid-transfer."""
         if total <= 0:
             return
-        if multi:
-            partdir = self.path + ".parts"
-            have = sum(os.path.getsize(os.path.join(partdir, n)) for n in os.listdir(partdir)) if os.path.isdir(partdir) else 0
-            total = total + max(0, total - have)
         try:
             target_dir = os.path.dirname(os.path.abspath(self.path)) or "."
             free = shutil.disk_usage(target_dir).free
@@ -714,10 +671,10 @@ class Downloader:
                         for chunk in r.iter_bytes(64 * 1024):
                             if not self._wait_if_paused():
                                 return False
-                            self._rate_wait(len(chunk))
                             f.write(chunk)
                             written += len(chunk)
                             self.info.done = base + written
+                            self._rate_wait(len(chunk))
                             self._update_speed(self.info.done)
                     return not self._stop.is_set()
                 finally:
@@ -819,7 +776,6 @@ class Downloader:
                                     return False
                                 if written + len(data) > max_len:
                                     raise _RangeViolation("server sent more bytes than the requested range")
-                                self._rate_wait(len(data))
                                 f.write(data)
                                 written += len(data)
                                 with state_lock:
@@ -831,6 +787,7 @@ class Downloader:
                                 # we wrote, so a faster adapter claims it and resumes there.
                                 if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
                                     return _PREEMPT
+                                self._rate_wait(len(data))
                                 self._update_speed(self.info.done)
                     except OSError as exc:
                         raise _NonRetryableError(f"Could not write the download to disk: {exc}") from exc
@@ -992,7 +949,10 @@ class Downloader:
         for idx, _, _ in ranges:
             self._remove_quiet(os.path.join(partdir, f"{idx}.part"))
         self._remove_quiet(os.path.join(partdir, "layout.txt"))
-        self._clear_partdir(partdir)
+        try:
+            os.rmdir(partdir)
+        except OSError:
+            shutil.rmtree(partdir, ignore_errors=True)
         self.info.done = total
         self.info.speed = 0.0
         self.info.status = "COMPLETED"

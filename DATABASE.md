@@ -1,4 +1,4 @@
-# Database Design — Nexus Downloader v10
+# Database Design — Nexus Downloader v10.5
 
 ## 1. Technology and location
 

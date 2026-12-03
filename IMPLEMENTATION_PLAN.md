@@ -1,4 +1,4 @@
-# Implementation Plan — Nexus Downloader v10
+# Implementation Plan — Nexus Downloader v10.5
 
 This plan is documentation-first and intentionally does not authorize a wholesale rewrite. Run phases in order, keep a clean Git diff, and verify each phase before moving on.
 

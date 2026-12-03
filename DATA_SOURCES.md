@@ -1,4 +1,4 @@
-# Data Sources — Nexus Downloader v10
+# Data Sources — Nexus Downloader v10.5
 
 ## 1. Purpose
 

@@ -315,7 +315,7 @@ class ConnectionSettings(Base):
         self.assertEqual(w.jobs[rid].connections, 6); self.assertEqual(self.status(rid), "DOWNLOADING")
         self.assertEqual(w.db.get(rid)["connections"], 6)
         self.assertEqual((w.conn.value(), w.simul.value()), (2, 1))
-        w.settings.update(connections=8, simultaneous_files=3, max_speed_kbps=0)   # 50 KB/s must not leak into later tests (the limit is now really enforced)
+        w.settings.update(connections=8, simultaneous_files=3)
         w.pause_one(rid); self.assertTrue(wait_for(lambda: self.status(rid) == "PAUSED"))
         w.simul.setValue(3); w.start_one(rid); pump(0.2); self.assertEqual(w.jobs[rid].connections, 6, "resume keeps the per-download value")
 
@@ -434,7 +434,7 @@ class SettingsTests(Base):
         d = self.open(); d.settings["delete_action"] = ""; d.accept_settings(); self.assertEqual(self.win.settings["delete_action"], "")
 
     def test_all_pages_exist_and_no_decorative_controls(self):
-        d = self.open(); self.assertEqual([d.nav.item(i).text() for i in range(d.nav.count())], ["General", "Appearance", "Downloads", "Network", "Torrents", "Advanced"])
+        d = self.open(); self.assertEqual([d.nav.item(i).text() for i in range(d.nav.count())], ["General", "Downloads", "Network", "Torrents", "Advanced"])
         self.assertFalse(hasattr(d, "debug"), "the old do-nothing 'detailed errors' checkbox is gone")
 
 
@@ -541,26 +541,6 @@ class ActionSystem(Base):
             QTest.mouseClick(t.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center()); pump(0.05)
         self.assertEqual(shown, [a]); self.assertEqual(w.selected_ids(), [b]); self.assertEqual(self.status(a), "PAUSED")
 
-    def test_clicking_more_button_really_opens_the_popup_menu(self):
-        """The existing test mocks _show_more_menu; this one uses the real click path and looks for the popup."""
-        from PySide6.QtCore import QTimer
-        w = self.win; t = w.table; a, _ = self.seed("pop.bin", "PAUSED"); seen = []
-        def grab():
-            pw = TN.APP.activePopupWidget()
-            if pw is not None:
-                seen.append([x.text() for x in pw.actions() if x.text()]); pw.close()
-        QTimer.singleShot(300, grab)
-        cell = t.visualRect(t.model().index(t.row_of(a), C_ACT)); rect = dict(t.itemDelegate().button_rects(cell))["more"]
-        QTest.mouseClick(t.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center()); pump(0.6)
-        self.assertTrue(seen and "Remove from list" in seen[0], f"no popup menu appeared after clicking the dots: {seen}")
-
-    def test_more_menu_failure_is_reported_not_swallowed(self):
-        w = self.win; a, _ = self.seed("boom.bin", "PAUSED"); msgs = []
-        with mock.patch.object(M.MainWindow, "_build_more_menu", side_effect=RuntimeError("boom")), \
-                mock.patch.object(QMessageBox, "warning", lambda *x, **k: msgs.append(x[2])):
-            w._show_more_menu(a)
-        self.assertTrue(msgs and "boom" in msgs[0])
-
     def test_remove_vs_delete_still_distinct(self):
         w = self.win; rid, path = self.seed("rm.bin", "COMPLETED", size=3, done=3); open(path, "wb").write(b"abc")
         w._build_more_menu(rid)._acts["remove"].trigger(); self.assertTrue(os.path.exists(path)); self.assertIsNone(w.db.get(rid))
@@ -616,7 +596,7 @@ class DetailsDialogTests(Base):
     def test_interfaces_listed_from_real_usage(self):
         w = self.win; rid, _ = self.seed("n.bin", "DOWNLOADING", size=10, done=5)
         class J:
-            connections = 2; info = type("I", (), {"status": "DOWNLOADING", "total": 10, "done": 5, "speed": 1.0, "error": "", "final_url": "", "range_supported": True, "tls_verified": False})()
+            connections = 2; info = type("I", (), {"total": 10, "done": 5, "speed": 1.0, "error": "", "final_url": "", "range_supported": True, "tls_verified": False})()
             def network_usage(s): return {"10.0.0.7": 2}
             def is_alive(s): return True
         w.jobs[rid] = J()

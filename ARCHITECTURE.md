@@ -1,4 +1,4 @@
-# Architecture — Nexus Downloader v10
+# Architecture — Nexus Downloader v10.5
 
 ## 1. Architecture decision
 

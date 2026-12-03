@@ -6,8 +6,9 @@ import hashlib, os, socket, sys, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _isolate import HOME                       # noqa: E402  (must run before anything imports database/gui)
+HOME = tempfile.mkdtemp(prefix="nexus_home_")
+os.environ["HOME"] = HOME
+os.environ["USERPROFILE"] = HOME
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 

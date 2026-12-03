@@ -81,7 +81,7 @@ class SettingsDialog(QDialog):
 
     def _dir_row(self, key, placeholder):
         e = QLineEdit(str(self.settings.get(key, "") or "")); e.setPlaceholderText(placeholder)
-        b = QPushButton(); b.setIcon(icon("folder", theme.TEXT)); b.setToolTip("Choose folder"); b.setAccessibleName("Choose folder"); b.setFixedWidth(52)       # 48 was 2 px under the style's minimum for an icon button
+        b = QPushButton(); b.setIcon(icon("folder", theme.TEXT)); b.setToolTip("Choose folder"); b.setAccessibleName("Choose folder"); b.setFixedWidth(48)
         b.clicked.connect(lambda: (lambda d: d and e.setText(d))(QFileDialog.getExistingDirectory(self, "Choose folder", e.text() or str(Path.home()))))
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.addWidget(e, 1); h.addWidget(b)
         w.edit = e
@@ -146,13 +146,13 @@ class SettingsDialog(QDialog):
         return w
 
     def _select_accent(self, name):
-        self.accent_buttons[name].setChecked(True)          # exclusive group: this unchecks the others
-        for b in self.accent_buttons.values():
-            b.setStyleSheet(self._swatch_style(b))
+        for n, b in self.accent_buttons.items():
+            b.setChecked(n == name)
+            b._apply_style()
 
     def _swatch_style(self, b):
         """A solid colored square with a selection ring when checked."""
-        sel = theme.TEXT if b.isChecked() else theme.BORDER     # TEXT: a ring in the accent colour would vanish against its own fill
+        sel = theme.ACCENT if b.isChecked() else theme.BORDER
         return (f"background: {b._swatch}; border: 2px solid {sel}; border-radius: 10px; "
                 f"min-height: 60px; min-width: 116px;")
 

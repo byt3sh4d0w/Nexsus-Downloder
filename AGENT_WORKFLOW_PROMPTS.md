@@ -1,4 +1,4 @@
-# Agent Workflow Prompt Library — Nexus Downloader v10
+# Agent Workflow Prompt Library — Nexus Downloader v10.5
 
 These prompts are tailored to this local PySide6/Python desktop application. Read `AGENTS.md` and relevant project documents before using any prompt. Replace bracketed fields with the actual task. These prompts are instructions, not evidence that work has been completed.
 

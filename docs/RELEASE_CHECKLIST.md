@@ -5,47 +5,49 @@
 - [ ] Copyright holder is confirmed (currently placeholder "Nexus Downloader Contributors").
 
 ## 2. Third-party notices
-- [x] THIRD_PARTY_NOTICES.md lists direct dependencies and their licenses.
-- [ ] Transitive dependencies not inventoried; Qt/LGPL obligations to check before binary packaging.
+- [x] THIRD_PARTY_NOTICES.md lists direct dependencies and their licenses:
+  PySide6 (LGPL-3.0), httpx (Apache-2.0), psutil (BSD-3-Clause), libtorrent (Boost-1.0).
+- [ ] Transitive dependencies were not inventoried. PySide6 pulls in Qt libraries
+  whose distribution obligations must be checked before packaging binaries.
+
+## 3. README
+- [x] README links to PRD/DESIGN/ARCHITECTURE/DATABASE/API/DATA_SOURCES/
+  SECURITY_MODEL/TEST_PLAN/AGENTS/IMPLEMENTATION_PLAN.
+- [ ] README should link to the LICENSE and state the licensing of the app vs.
+  its dependencies.
 
 ## 3. Packaging
-- [x] requirements.txt present; `pip check` clean on 3.12.3 and 3.13.16 (Linux sandbox).
-- [ ] No build/packaging script exists. A PyInstaller/PySide6 recipe is needed before a binary release.
+- [x] requirements.txt present and matches the installed versions.
+- [ ] No build/packaging script exists in the repository. A PyInstaller/PySide6
+  build recipe must be added before a binary distribution is attempted.
+- [ ] Qt shared libraries: under LGPL-3.0 a packaged binary must let the user replace
+  the Qt libraries. This must be documented for any binary release.
 
 ## 4. Secrets scan
 - [x] No API keys, tokens or credentials found in source or settings defaults.
-- [x] FreeLLMAPI is a coding-environment tool, not a runtime dependency (its availability was not verified in the repair run).
+- [x] FreeLLMAPI is a coding-environment tool, not a runtime dependency.
 
-## 5. Tests (details: docs/TEST_RESULTS.md)
-- [x] compileall clean (3.12.3, 3.13.16).
-- [x] 224 tests across 11 modules pass on Python 3.12.3 and 3.13.16 (Linux, offscreen), including all 32 multi-network scheduler tests and the restored 32 + 28 torrent tests.
-- [ ] **Same matrix on Windows Python 3.12.10 and 3.13.14: not run, must be done by the owner.**
-- [ ] Real multi-NIC (Wi-Fi + USB tethering) measurement: not done.
-- [ ] Manual look at the Light and System themes on a real display.
+## 5. Tests
+- [x] python -m compileall -q . clean.
+- [x] tests.test_nexus: 19/19 OK.
+- [x] tests.test_multinet: 31/32 OK (1 load-sensitive benchmark failure).
+- [ ] tests.test_regressions / tests.test_ui: several failures under investigation
+  (see TEST_RESULTS.md).
+- [ ] tests.test_torrent / tests.test_torrent_flow not executed.
+- [ ] Python 3.13 not checked (only 3.12 available here).
 
-## 6. Audit findings (v10.5 audit PDF) status
-- [x] C-01 torrent tests restored; collection guard added (tests/test_collection_guard.py).
-- [x] C-02 DialogFader accumulation / double stylesheet rebuild.
-- [x] C-03 Light and System themes implemented and persisted (appearance keys were also being dropped by load_settings).
-- [x] C-04 speed limit enforced (shared monotonic timeline).
-- [x] C-05 accent swatch AttributeError; C-06 STATUS_COLORS refresh.
-- [x] C-07 same-size destination no longer accepted without a Content-MD5 match.
-- [x] Also: HTTPS->HTTP redirect refused, multi-connection disk-space check, `.parts` cleanup never deletes foreign files, unsafe filename edge cases, corrupt-database recovery.
-- [ ] Open: see docs/BUG_FIX_REPORT.md section "Remaining issues".
+## 6. Documentation
+- [x] docs/AGENT_PROGRESS.md, BUG_FIX_REPORT.md, PROJECT_AUDIT.md,
+  MULTI_NETWORK_DESIGN.md, TEST_RESULTS.md, RELEASE_CHECKLIST.md.
+- [x] DESIGN.md updated to describe the implemented palette/combiner.
 
-## 7. Documentation
-- [x] AGENT_PROGRESS, BUG_FIX_REPORT, PROJECT_AUDIT, MULTI_NETWORK_DESIGN, TEST_RESULTS, RELEASE_CHECKLIST, DESIGN, SECURITY_MODEL updated.
+## 7. Git
+- [x] Working branch used; original working copy preserved.
+- [ ] No commit made (no authorization to commit/push).
 
-## 8. Git
-- [x] Work done on a copy; original ZIP and a pre-repair backup kept.
-- [ ] No commit/push made (not authorized).
-
-## 9. Verdict
-READY WITH WARNINGS - all critical/high audit findings are fixed and verified on Linux with both Python versions; Windows verification and real-hardware aggregation testing are still required before calling it RELEASE READY.
-
-## 9. Open-source readiness (Nov 2026)
-- [x] README, CONTRIBUTING, CODE_OF_CONDUCT (Contributor Covenant 2.1), SECURITY, CHANGELOG, ROADMAP, TROUBLESHOOTING, THIRD_PARTY_NOTICES, .gitignore, issue/PR templates, CI workflows (Linux, Python 3.12/3.13) added.
-- [x] Project status: **Alpha**.
-- [ ] CI workflows have **not been executed** on GitHub (only YAML-parsed and their commands run locally). First push may need adjustments.
-- [ ] Owner decisions: copyright holder in LICENSE, logo/icon authorship, security contact / private vulnerability reporting, Code of Conduct enforcement contact, repository URL in README clone command.
-- [ ] No packaged executable exists; PyInstaller not evaluated.
+## 8. Verdict
+READY WITH WARNINGS.
+- The core download engine, scheduler and GUI are functional and tested.
+- Remaining: confirm copyright holder, run the failing UI/regression tests to green,
+  exercise torrent tests, add a packaging recipe, and check Python 3.13 + transitive
+  dependency licenses before a binary release.

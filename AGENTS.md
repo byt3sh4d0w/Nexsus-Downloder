@@ -1,4 +1,4 @@
-# Coding Agent Rules — Nexus Downloader v10
+# Coding Agent Rules — Nexus Downloader v10.5
 
 These rules apply to every coding agent and contributor working in this repository.
 
@@ -19,7 +19,7 @@ Read `PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `DATA_SO
 - Keep the PySide6 desktop architecture, HTTP engine, SQLite persistence, and libtorrent integration unless an approved and evidence-based change is required.
 - Do not rewrite working subsystems or replace the app with React/Electron/web technology.
 - Preserve user data, existing settings, download history, partial files, and backward compatibility.
-- Protect the v10 adaptive multi-network scheduler; changes require regression tests and benchmark evidence.
+- Protect the v10.5 adaptive multi-network scheduler; changes require regression tests and benchmark evidence.
 - Do not conflate torrent networking with HTTP multi-range aggregation.
 
 ## 4. Code quality

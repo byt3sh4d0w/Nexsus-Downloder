@@ -1,97 +1,78 @@
-# Nexus Downloader v10 — Security Model
+# Security Model — Nexus Downloader v10.5
 
-How the current source is meant to be trusted, and where it is not. Findings and evidence: [SECURITY_AUDIT.md](SECURITY_AUDIT.md).
+## 1. Scope and trust boundaries
 
-## 1. Security goals
+Nexus is a local desktop application operating under the current OS user's permissions. It accepts remote URLs and torrent metadata, writes files to user-selected destinations, observes network interfaces, and stores local state. It does not currently implement user accounts or a remote application server.
 
-1. Downloaded data must not be able to write outside the folder the user chose.
-2. A file must not appear under its final name until it is complete (and verified when the server gives a hash).
-3. An HTTPS download must stay on HTTPS, with certificates verified.
-4. Nothing downloaded is executed automatically.
-5. Nexus does not change the user's network configuration, and requests no administrator rights.
-6. Local state is not sent anywhere.
+Trust boundaries:
+- User input → URL/name/destination parsing.
+- Remote HTTP server → headers, redirects, byte ranges, content bytes.
+- Magnet/torrent metadata and peer network → names, paths, metadata and content.
+- GUI workers/threads → shared engine state and persistence.
+- Application → filesystem and OS networking.
+- Local reports/logs/database → potentially sensitive URLs and paths.
 
-Non-goals: protecting against malware inside a downloaded file, hiding the user's IP from servers or torrent peers, protecting local files from other software running as the same user, multi-user isolation.
+## 2. Assets to protect
 
-## 2. Assets
+- User files and existing destination data.
+- Partial downloads and temporary range files.
+- SQLite database, history, and settings.
+- Signed URLs and any credentials embedded in source links.
+- Local file paths and IP/interface metadata.
+- Application integrity and reliable state transitions.
 
-User files and folders; signed download URLs; download history; settings; torrent resume data; the user's session (code execution as the user); network privacy.
+## 3. Main risks and controls
 
-## 3. Trust boundaries
+### URL and transport
+- Keep TLS certificate verification enabled.
+- Validate schemes and reject unsupported protocols in HTTP download paths.
+- Handle redirects safely and do not leak sensitive URL credentials unnecessarily.
+- Apply bounded timeouts, concurrency, and retries.
+- Treat server headers as untrusted input.
 
-![Trust boundaries](docs/assets/security-boundaries.png)
+### Range downloads and integrity
+- Validate HTTP status, `Content-Range`, expected start/end/total, response length, and file validators where supported.
+- Never append a full `200` response to a partial range file.
+- Prevent overlapping range writes and duplicate chunk assembly.
+- Verify part sizes and final output before completion.
+- Use atomic replacement when possible and retain safe recovery data after failure.
 
-```mermaid
-flowchart LR
-  subgraph UNTRUSTED["Untrusted"]
-    SRV[HTTP/HTTPS servers<br/>headers, redirects, bytes]
-    PEERS[Torrent peers, trackers, DHT<br/>.torrent and magnet content]
-  end
-  subgraph APP["Nexus process (user privileges)"]
-    VAL[Validation<br/>URL, file name, Content-Range]
-    ENG[Download + torrent engines]
-    UI[GUI]
-  end
-  subgraph LOCAL["Local machine (user-owned)"]
-    DLF[Download folder]
-    APPD["~/NexusDownloader<br/>settings.json, downloads.db, torrent cache"]
-    OS[OS shell: open file/folder,<br/>optional Defender scan]
-  end
-  SRV -- TLS verified --> VAL --> ENG
-  PEERS -- libtorrent --> ENG
-  ENG --> DLF
-  UI --> APPD
-  UI -- user action only --> OS
-  DLF -. never auto-executed .-> OS
-```
+### Filesystem
+- Sanitize server-provided filenames and torrent paths.
+- Prevent path traversal and unsafe absolute paths where metadata is expected to be relative.
+- Avoid overwriting existing user files without an explicit conflict workflow.
+- Cleanup only exact application-owned temporary paths derived from a recorded download.
+- Do not follow symlinks/junctions during cleanup in a way that deletes unrelated content.
+- Do not delete files while a worker can still write to them.
 
-## 4. Threat actors
+### Concurrency and lifecycle
+- Protect shared state and database access.
+- Make cancellation idempotent and close blocking responses/sockets where needed.
+- Use bounded retries and worker shutdown timeouts.
+- Never mark a task complete after a swallowed worker exception.
 
-Malicious or compromised web servers and CDNs; on-path network attackers; malicious torrents and swarm peers; a compromised dependency; a local attacker who can already write to the user's profile; the user's own mistakes (opening a downloaded executable).
+### Settings and persistence
+- Use parameterized SQL and allowlisted update fields.
+- Preserve database migrations and user data.
+- Do not store coding-provider credentials in application settings.
+- Treat settings JSON as untrusted/corruptible input and fall back safely.
 
-## 5. Entry points and data flows
+### Logs and diagnostics
+- Avoid logging API keys, tokens, passwords, signed URL query values, and unnecessary personal paths.
+- Keep error messages actionable without dumping secrets.
 
-- **URL / drop / paste → validation (`core/security.py`) → file-name probe (`gui/new_download.py`) → `safe_filename` → SQLite row → downloader thread → network → `.part`/`.parts` → merge → verify → `os.replace` → final file.**
-- **Torrent file / magnet → libtorrent (`core/torrent.py`) → metadata preview (no files written) → user selection → libtorrent writes files under the chosen folder.**
-- **Adapter probe:** `psutil` adapter list → TCP connect to `www.gstatic.com:443` from each adapter's IP → Networks page and adapter selection.
-- **Progress:** engine threads → callbacks → GUI timers (no network access from the GUI thread).
+## 4. Permissions and network changes
 
-## 6. Trust assumptions
+The application must not require administrator privileges for normal operation. Do not change routing tables, firewall rules, VPN settings, or system network configuration without explicit user approval. Source-address binding is not a guarantee of physical NIC selection on all operating systems.
 
-**Network.** Servers are untrusted: every header and byte is input. Certificates are verified against the Python `certifi` bundle (or `SSL_CERT_FILE`/`SSL_CERT_DIR` if the user sets them, because the default `httpx` client trusts the environment). Plain-HTTP links that the user types are allowed and carry no protection; the UI labels them "HTTP (unencrypted)". HTTPS links are never followed to HTTP. Environment proxy variables are honoured for the default route; explicit multi-adapter requests bypass them on purpose.
+## 5. Dependency and supply-chain review
 
-**File system.** The destination folder is chosen by the user and trusted. Remote-supplied names are not trusted and are reduced to a single safe path component. Other software running as the same user is trusted (it could change the files anyway).
+Review dependency versions, supported Python versions, package sources, and licenses. Do not install untrusted packages or execute downloaded content automatically. Review libtorrent and Qt/PySide6 distribution obligations before packaging binaries.
 
-**Torrents.** Metadata and peers are untrusted; libtorrent is trusted to sanitise paths and verify piece hashes. A verified torrent is still untrusted content.
+## 6. Threat response and severity
 
-**Privacy.** Local files stay local. Leaving the machine: requests for the URLs the user downloads, the periodic connectivity probe, and torrent traffic.
+Prioritize exploitable path traversal, data loss/corruption, TLS bypass, arbitrary execution, credential exposure, and unsafe cleanup above cosmetic or low-impact issues. For each finding record reproduction/evidence, impact, mitigation, test, and residual risk.
 
-## 7. Controls currently implemented
+## 7. Known boundaries and unresolved verification
 
-| Control | Where |
-|---|---|
-| TLS verification on every client; no bypass option | `core/downloader.py::_client`, `gui/new_download.py` |
-| HTTPS→HTTP downgrade refused **before** the request is sent | `core/security.py::refuse_https_downgrade` |
-| Scheme allow-list, host required, no embedded credentials, length cap | `core/security.py::validate_download_url` |
-| Redirect limit (10), timeouts, bounded retries and back-off | `core/downloader.py` |
-| `Content-Range`, `If-Range`, size and layout validation; sequential fallback on range violations | `core/downloader.py` |
-| Safe file names (separators, bidi, reserved names, length) | `core/security.py::safe_filename` |
-| Atomic promotion, no silent overwrite, Content-MD5 when sent | `core/downloader.py`, `core/links.py` |
-| Cleanup limited to Nexus temp files; links never followed | `core/cleanup.py` |
-| Parameterised SQL, allow-listed column names, corrupt-DB quarantine | `database/db.py` |
-| Defender scan path passed as data, not script | `gui/main_window.py` |
-| No auto-execution, no admin request, no network configuration changes | whole code base |
-
-## 8. Controls that are missing
-
-- No way to disable the `www.gstatic.com` probe.
-- No torrent switches for DHT / local discovery / UPnP, no interface binding for torrents, upload unlimited by default.
-- No user-supplied checksum; MD5 only when the server provides it.
-- No size cap or free-space floor for responses of unknown length.
-- No warning before opening an executable file type.
-- Dependencies are not pinned or hash-locked.
-- Local data is not encrypted.
-
-## 9. Known limitations
-
-The model cannot protect against what is inside a file. Windows behaviour (PowerShell, reserved names inside libtorrent, UAC) was not executed in the audit. Loopback and simulated-adapter tests do not prove behaviour on real multi-adapter hardware.
+This document is a model, not proof that every control is implemented. Confirm each item in code and tests. Real interface routing and packaged dependency/license obligations require platform-specific verification. No official security certification is implied.

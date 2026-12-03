@@ -40,11 +40,4 @@ After fix:
 ## 5. Limitations
 - Combining only helps with independent paths and a range-capable server. Behind one shared uplink or a server-side cap there is no gain, and combined is not guaranteed to beat the fastest adapter alone.
 - Real hardware claims require documented measurements (OS, interface setup, server, file size, selected adapters, times, hashes, observed interface traffic). This repository contains only loopback simulations.
-- Light/system theme is implemented and tested offscreen only; it has not been looked at on a real display.
-- The per-download speed limit is a job-wide limiter shared by all connections (core/downloader.py `_rate_wait`); it is independent of the scheduler.
-
-## 6. Reporting (combiner and Networks page)
-- Per-adapter rate = sum over every DOWNLOADING job's scheduler report (`core.network_monitor.attribute_rates`). A finished job's last report is ignored.
-- The big number is HTTP throughput (sum of job speeds). Torrent throughput comes from libtorrent and is shown separately, never added in. HTTP bytes not covered by any adapter report (single-connection jobs) are shown as "not attributed to an adapter", never spread across adapters.
-- An adapter nothing is measuring shows a dash (not measured), not 0.
-- Measured loopback benchmark (`python tests/bench_multinet.py 1`, 1 trial, Linux, NOT real hardware): see docs/TEST_RESULTS.md.
+- Light/system theme is implemented but not exercised on a real display.

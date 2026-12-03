@@ -1,9 +1,9 @@
-# Product Requirements Document — Nexus Downloader v10
+# Product Requirements Document — Nexus Downloader v10.5
 
 **Status:** Working source of truth; existing behavior is distinguished from proposed work.  
 **Product type:** Local desktop download manager.  
 **Primary platform:** Windows and other platforms supported by the installed Python/Qt dependencies.  
-**Current application version:** 10 (`core/version.py`).
+**Current application version:** 10.5 (`core/version.py`).
 
 ## 1. Problem and value proposition
 

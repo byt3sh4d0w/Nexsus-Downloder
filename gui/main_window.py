@@ -24,7 +24,6 @@ from . import torrent_page as TP          # torrent column constants stay namesp
 from .torrent_page import TorrentPage
 from .delete_dialog import DeleteDownloadsDialog
 from .details_dialog import DownloadDetailsDialog
-from .network_table import HistoryTable, NetworkTable
 from .download_table import DownloadTable, ACTIVE_STATES, C_NAME, C_PROG, C_ELAPSED, C_ETA, R_SEARCH, row_actions
 from .icons import icon
 from . import theme
@@ -35,7 +34,7 @@ from .conflict_dialog import ask_conflict
 from .theme import STATUS_COLORS, NetworkCombiner, accent_swatches, apply_appearance_from_settings, appearance_state
 from core import cleanup
 from core.downloader import Downloader
-from core.network_monitor import NetworkMonitor, attribute_rates, is_combinable
+from core.network_monitor import NetworkMonitor, is_combinable
 from core.version import APP_NAME, APP_VERSION
 from core.security import safe_filename, validate_download_url
 from core.torrent import TorrentManager
@@ -63,8 +62,6 @@ def load_settings():
         "delete_action": "", "conflict_action": "",
         "download_dir": "", "ask_location": True, "read_timeout": 60, "max_retries": 3,
         "torrent_dir": "", "torrent_down_kbps": 0, "torrent_up_kbps": 0,
-        # appearance (must be listed here: load_settings() drops every key that has no default)
-        "accent": theme.DEFAULT_ACCENT, "theme": "dark", "reduced_motion": False, "animation_enabled": True,
     }
     try:
         data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
@@ -151,7 +148,7 @@ class FlowProgressBar(QWidget):
         r = self.rect().adjusted(2, 4, -2, -4)
         radius = max(5, r.height() // 2)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(theme.TRACK))
+        p.setBrush(QColor("#232a35"))
         p.drawRoundedRect(r, radius, radius)
         fill_w = int(r.width() * self.value / 100.0)
         if fill_w > 0:
@@ -162,7 +159,7 @@ class FlowProgressBar(QWidget):
             if self.status == "DOWNLOADING" and fill_w > 12:
                 p.save()
                 p.setClipRect(fill)
-                p.setPen(QPen(theme.tint(60), 12))
+                p.setPen(QPen(QColor(255, 255, 255, 60), 12))
                 spacing = 30
                 travel = int((r.width() + spacing) * self.phase)
                 x = r.left() - r.height() + travel - r.width() - spacing
@@ -187,11 +184,11 @@ class DropZone(QFrame):
         layout = QVBoxLayout(self); layout.setContentsMargins(24, 24, 24, 24); layout.setSpacing(8)
         layout.addStretch(1)
         self.icon_label = QLabel(); self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        theme.themed_icon(self.icon_label, "download", "ACCENT", 46)
+        self.icon_label.setPixmap(icon("download", theme.ACCENT).pixmap(46, 46))
         self.title = QLabel("No downloads yet"); self.title.setObjectName("emptyTitle"); self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint = QLabel("Click Add Download, or drop a link or .torrent file anywhere in this window.")
         self.hint.setObjectName("emptyHint"); self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter); self.hint.setWordWrap(True)
-        self.button = QPushButton("Add Download"); self.button.setObjectName("primaryButton"); theme.themed_icon(self.button, "add", "ON_ACCENT")
+        self.button = QPushButton("Add Download"); self.button.setObjectName("primaryButton"); self.button.setIcon(icon("add", "#04141f"))
         self.button.clicked.connect(self.addClicked)
         layout.addWidget(self.icon_label); layout.addWidget(self.title); layout.addWidget(self.hint)
         row = QHBoxLayout(); row.addStretch(); row.addWidget(self.button); row.addStretch(); layout.addLayout(row)
@@ -247,16 +244,15 @@ PreferencesDialog = SettingsDialog   # old name kept for compatibility
 
 class MainWindow(QMainWindow):
     download_update = Signal(int, object)
-    network_update = Signal(object, bool, bool, str)           # infos, purge, manual, error text
+    network_update = Signal(object, bool)
 
     def __init__(self):
         super().__init__()
         self.download_update.connect(self.update_job)
         self.network_update.connect(self._apply_network_update)
-        self._net_mutex = threading.Lock()          # guards _net_running/_net_next: "busy? else queue" and "finish, take queued" are atomic
-        self._net_running = False
-        self._net_next = None                       # (purge, manual) wanted while a scan was running: one coalesced re-scan, never dropped
-        self._net_manual = ""                       # "refresh" / "test" while a button-started operation is in flight (GUI thread only)
+        self._network_scan_lock = threading.Lock()
+        self._network_scan_pending = False
+        self._network_scan_pending_purge = False
         self._last_scan_thread = None
         # P3.9 — set before anything is torn down; background threads check
         # this before touching any Qt object so nothing fires into a
@@ -320,9 +316,9 @@ class MainWindow(QMainWindow):
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName("Search downloads"); self.search.textChanged.connect(self._apply_filter)
         tb.addWidget(self.search)
-        self.add_torrent_btn = QPushButton("Add Torrent"); theme.themed_icon(self.add_torrent_btn, "torrent", "TEXT")
+        self.add_torrent_btn = QPushButton("Add Torrent"); self.add_torrent_btn.setIcon(icon("torrent", theme.TEXT))
         self.add_torrent_btn.setToolTip("Add a magnet link or .torrent file"); self.add_torrent_btn.clicked.connect(self.add_torrent)
-        self.add_btn = QPushButton("Add Download"); self.add_btn.setObjectName("primaryButton"); theme.themed_icon(self.add_btn, "add", "ON_ACCENT")
+        self.add_btn = QPushButton("Add Download"); self.add_btn.setObjectName("primaryButton"); self.add_btn.setIcon(icon("add", "#04141f"))
         self.add_btn.setToolTip("Add a download (Ctrl+N)"); self.add_btn.clicked.connect(self.add_download)
         tb.addWidget(self.add_torrent_btn); tb.addWidget(self.add_btn)
         right.addWidget(self.topbar)
@@ -365,7 +361,7 @@ class MainWindow(QMainWindow):
             b.clicked.connect(lambda _=False, idx=i: self.tabs.setCurrentIndex(idx))
             group.addButton(b); lay.addWidget(b); self.nav_buttons[key] = b
         lay.addStretch()
-        pref = QPushButton("Settings"); pref.setObjectName("navButton"); theme.themed_icon(pref, "settings", "MUTED"); pref.setIconSize(QSize(18, 18))
+        pref = QPushButton("Settings"); pref.setObjectName("navButton"); pref.setIcon(icon("settings", theme.MUTED)); pref.setIconSize(QSize(18, 18))
         pref.setToolTip("Preferences"); pref.clicked.connect(self.open_preferences); lay.addWidget(pref)
         self.side_status = QLabel(""); self.side_status.setObjectName("sideFooter"); self.side_status.setWordWrap(True)
         lay.addSpacing(8); lay.addWidget(self.side_status)
@@ -376,7 +372,7 @@ class MainWindow(QMainWindow):
         for k, b in self.nav_buttons.items():
             on = keys[idx] == k
             b.setChecked(on)
-            theme.themed_icon(b, self._nav_icons[k], "ACCENT" if on else "MUTED")
+            b.setIcon(icon(self._nav_icons[k], theme.ACCENT if on else theme.MUTED))
         self.page_title.setText(self.NAV[idx][1])
         self.search.setVisible(idx == 0)
         self.add_torrent_btn.setVisible(idx == 1)
@@ -469,37 +465,40 @@ class MainWindow(QMainWindow):
         self.combiner = NetworkCombiner()
         layout.addWidget(self.combiner)
         network_specs = [
-            ("Refresh", lambda: self.manual_network_scan("refresh"), None, "refresh"),
-            ("Test internet", lambda: self.manual_network_scan("test"), None, "bolt"),
+            ("Refresh", lambda: self.refresh_networks(True), None, "refresh"),
+            ("Test internet", lambda: self.refresh_networks(False), None, "bolt"),
             ("Enable all online", self.enable_all_online, "successGhostButton", "check"),
             ("Disable all online", self.disable_all_online, "dangerGhostButton", "close"),
         ]
-        self.net_head = head; self.net_title = title; self.net_page = page; self.net_buttons = []
         for label, fn, object_name, ic in network_specs:
-            b = QPushButton(label); b.clicked.connect(fn); theme.themed_icon(b, ic, "TEXT")
+            b = QPushButton(label); b.clicked.connect(fn); b.setIcon(icon(ic, theme.TEXT))
             if object_name: b.setObjectName(object_name)
-            b.setProperty("fullText", label); b.setAccessibleName(label); self.net_buttons.append(b)
             head.addWidget(b)
-        self.net_refresh_btn, self.net_test_btn = self.net_buttons[0], self.net_buttons[1]
         layout.addLayout(head)
         desc = QLabel("Loopback interfaces are hidden. Network speed shows interface receive traffic, while download speed in Downloads shows Nexus transfer speed.")
-        desc.setObjectName("muted"); desc.setWordWrap(True); layout.addWidget(desc)
+        desc.setObjectName("muted"); layout.addWidget(desc)
         self.network_mode_label = QLabel("Combined multi-network: checking adapters…")
-        self.network_mode_label.setObjectName("networkMode"); self.network_mode_label.setWordWrap(True)
+        self.network_mode_label.setObjectName("networkMode")
         layout.addWidget(self.network_mode_label)
-        self.network_status = QLabel(""); self.network_status.setObjectName("muted"); self.network_status.setVisible(False)
-        self.network_status.setAccessibleName("Network scan status"); self.network_status.setWordWrap(True)
-        layout.addWidget(self.network_status)
-        self.net_table = NetworkTable()
+        self.net_table = QTableWidget(0, 9)
+        self.net_table.setHorizontalHeaderLabels(["Network", "Local IP", "Link", "Internet", "Latency", "Download Speed", "Used", "State", "Action"])
         self._style_table(self.net_table)
+        nh = self.net_table.horizontalHeader(); nh.setSectionResizeMode(QHeaderView.Interactive)
+        widths = {1:130, 2:90, 3:120, 4:90, 5:130, 6:170, 7:115, 8:110}
+        for c, w in widths.items(): self.net_table.setColumnWidth(c, w)
+        nh.setSectionResizeMode(0, QHeaderView.Stretch); nh.setMinimumSectionSize(70)
         layout.addWidget(self.net_table, 1)
 
     def _build_history(self, page):
         layout = QVBoxLayout(page); layout.setContentsMargins(0, 8, 0, 0)
         head = QHBoxLayout(); title = QLabel("Download History"); title.setObjectName("sectionTitle"); head.addWidget(title); head.addStretch()
-        clear = QPushButton("Clear completed history"); theme.themed_icon(clear, "trash", "DANGER"); clear.setObjectName("dangerGhostButton"); clear.clicked.connect(self.clear_history); head.addWidget(clear); layout.addLayout(head)
-        self.history_table = HistoryTable()
+        clear = QPushButton("Clear completed history"); clear.setIcon(icon("trash", theme.DANGER)); clear.setObjectName("dangerGhostButton"); clear.clicked.connect(self.clear_history); head.addWidget(clear); layout.addLayout(head)
+        self.history_table = QTableWidget(0, 9)
+        self.history_table.setHorizontalHeaderLabels(["File Name", "Size", "Completed", "Duration", "Average Speed", "Peak Speed", "Networks Used", "Location", "Status"])
         self._style_table(self.history_table)
+        hh = self.history_table.horizontalHeader(); hh.setSectionResizeMode(QHeaderView.Interactive); hh.setSectionResizeMode(7, QHeaderView.Stretch); hh.setMinimumSectionSize(70)
+        self.history_table.setColumnWidth(0, 230)
+        for c, w in {1:90, 2:150, 3:80, 4:115, 5:100, 6:120, 8:105}.items(): self.history_table.setColumnWidth(c, w)
         layout.addWidget(self.history_table, 1)
         self.refresh_history()
 
@@ -898,6 +897,8 @@ class MainWindow(QMainWindow):
 
     @Slot(int, object)
     def update_job(self, rid, info):
+        if self._shutting_down.is_set():
+            return
         r = self._row_for_rid(rid)
         if r is not None:
             prev = self.table.status_of(rid)
@@ -1038,20 +1039,19 @@ class MainWindow(QMainWindow):
         # aggregate download speed. Idle/disconnected adapters are shown neutral and do
         # not flow (the widget reads `state`/`rate`, never fabricates activity).
         if getattr(self, "combiner", None) is not None:
-            reports = []
-            for job in self.jobs.values():
-                if job.info.status != "DOWNLOADING":
-                    continue                    # a finished job's last report is stale
-                try:
-                    reports.append(job.adapter_report() or {})
-                except Exception:
-                    pass
-            per_ip, unattributed = attribute_rates(reports, speed)
-            torrent_rate = sum(i.download_rate for _, i in self.torrent_manager.all_status()) if self.torrent_manager else 0.0
             adapters = []
             for info in self.net_rows.values():
                 ip = str(getattr(info, "ip", "") or "")
-                rate = per_ip.get(ip) if reports else None      # None = nothing measuring this adapter
+                rate = 0.0
+                for job in self.jobs.values():
+                    rep = {}
+                    try:
+                        rep = job.adapter_report() or {}
+                    except Exception:
+                        rep = {}
+                    if ip in rep:
+                        rate = max(rate, float(rep[ip].get("rate") or 0.0))
+                        break
                 adapters.append({
                     "name": str(getattr(info, "name", "") or ""),
                     "ip": ip,
@@ -1060,98 +1060,40 @@ class MainWindow(QMainWindow):
                     "state": str(getattr(info, "state", "") or ""),
                     "virtual": bool(getattr(info, "virtual", False)),
                 })
-            self.combiner.update_metrics(adapters, float(speed), torrent_rate, unattributed)
+            self.combiner.update_metrics(adapters, float(speed))
 
-    def refresh_networks(self, purge=False, manual=False):
+    def refresh_networks(self, purge=False):
         if self._shutting_down.is_set():
             return
-        with self._net_mutex:
-            if self._net_running:
-                # A scan is already running: remember ONE re-scan (a burst of requests still queues a single extra scan)
-                # instead of dropping the request. A queued manual request keeps its manual flag so its feedback is delivered.
-                p, m = self._net_next or (False, False)
-                self._net_next = (p or purge, m or manual)
-                return
-            self._net_running = True
-        self._run_network_scan(purge, manual)
+        if not self._network_scan_lock.acquire(blocking=False):
+            # A scan is already running: remember one pending re-scan
+            # (coalesced — a burst of clicks still only queues one extra
+            # scan) instead of silently dropping the request.
+            self._network_scan_pending = True
+            self._network_scan_pending_purge = self._network_scan_pending_purge or purge
+            return
+        self._run_network_scan(purge)
 
-    def _run_network_scan(self, purge, manual):
-        def worker(purge=purge, manual=manual):
-            while True:
-                try:
-                    infos, err = self.net.test_all(), ""
-                except Exception as e:                  # reported to the GUI, never lost with the thread
-                    infos, err = [], f"{type(e).__name__}: {e}"
-                with self._net_mutex:
-                    nxt, self._net_next = self._net_next, None
-                    self._net_running = nxt is not None
-                if self._shutting_down.is_set():
-                    return
-                self.network_update.emit(infos, purge, manual, err)       # queued signal: widgets are only touched on the GUI thread
-                if nxt is None:
-                    return
-                purge, manual = nxt
+    def _run_network_scan(self, purge):
+        def worker():
+            try:
+                infos = self.net.test_all()
+            finally:
+                self._network_scan_lock.release()
+            if self._shutting_down.is_set():
+                return
+            self.network_update.emit(infos, purge)
+            if self._network_scan_pending:
+                next_purge = self._network_scan_pending_purge
+                self._network_scan_pending = False
+                self._network_scan_pending_purge = False
+                self.refresh_networks(next_purge)
         t = threading.Thread(target=worker, name="NexusNetScan", daemon=True)
         self._last_scan_thread = t
         t.start()
 
-    def manual_network_scan(self, kind):
-        """Refresh / Test internet button: immediate loading state, one operation at a time, result shown inline."""
-        if self._net_manual or self._shutting_down.is_set():
-            return
-        self._net_manual = kind
-        refresh = kind == "refresh"
-        for b in (self.net_refresh_btn, self.net_test_btn): b.setEnabled(False)
-        (self.net_refresh_btn if refresh else self.net_test_btn).setText("Refreshing…" if refresh else "Testing…")
-        self._set_network_status("Refreshing adapters…" if refresh else "Testing connections…")
-        self._fit_network_header()
-        QTimer.singleShot(30000, lambda: self._finish_manual_scan([], "timed out after 30 s", kind))      # a hung probe never leaves the buttons disabled
-        self.refresh_networks(purge=refresh, manual=True)
-
-    def _set_network_status(self, text):
-        self.network_status.setText(text); self.network_status.setVisible(bool(text))
-
-    def _finish_manual_scan(self, infos, err, only_kind=None):
-        kind = self._net_manual
-        if not kind or (only_kind and only_kind != kind):
-            return                                                  # already finished (or a stale watchdog)
-        self._net_manual = ""
-        for b in self.net_buttons[:2]: b.setText(b.property("fullText")); b.setEnabled(True)
-        now = datetime.now().strftime("%H:%M:%S"); n = len(infos)
-        if err:
-            text = f"⚠ {'Refresh' if kind == 'refresh' else 'Internet test'} failed: {err}"
-        elif kind == "test":
-            eligible = [i for i in infos if i.enabled and i.state != "DISCONNECTED"]
-            bad = [i.name for i in eligible if i.internet != "ONLINE"]
-            text = (f"Tested {now}: {len(eligible) - len(bad)} of {len(eligible)} adapters reached the internet"
-                    + (f" · Failed: {', '.join(bad)}" if bad else "")) if eligible else f"Tested {now}: no enabled adapter to test"
-        else:
-            text = f"Refreshed {now} · {n} adapter{'s' * (n != 1)} · {sum(i.internet == 'ONLINE' for i in infos)} online"
-        self._set_network_status(text); self._fit_network_header()
-
-    def _fit_network_header(self):
-        """The two bulk buttons switch to short labels when the header row would not fit (full text stays as tooltip/accessible name)."""
-        bulk = self.net_buttons[2:]
-        for b in bulk: b.setText(b.property("fullText")); b.setToolTip(b.property("fullText"))
-        m = self.net_page.layout().contentsMargins()
-        need = self.net_title.sizeHint().width() + sum(b.sizeHint().width() for b in self.net_buttons) + 4 * self.net_head.spacing()
-        if need > self.net_page.width() - m.left() - m.right():
-            for b in bulk: b.setText(b.property("fullText").replace(" online", ""))
-
-    @Slot(object, bool, bool, str)
-    def _apply_network_update(self, infos, purge, manual=False, err=""):
-        try:
-            if not err:
-                self._render_network_rows(infos, purge)
-        except Exception as e:                                       # a UI failure must not leave the buttons disabled
-            if not manual:
-                raise
-            err = f"{type(e).__name__}: {e}"
-        finally:
-            if manual:
-                self._finish_manual_scan(infos, err)
-
-    def _render_network_rows(self, infos, purge):
+    @Slot(object, bool)
+    def _apply_network_update(self, infos, purge):
         self._initial_scan_done = True
         current = {i.ifname: i for i in infos}
         if purge: self.net_rows = current
@@ -1178,8 +1120,7 @@ class MainWindow(QMainWindow):
             vals = [info.name + (" (virtual · not auto-used)" if getattr(info, "virtual", False) else ""), info.ip, f"{info.link_mbps:.0f} Mbps" if info.link_mbps else "Unknown", None, f"{info.latency_ms:.0f} ms" if info.latency_ms is not None else "—", self.fmt_bytes(info.speed_bps) + "/s", used_text, None, ""]
             for c, v in enumerate(vals):
                 if v is None: continue
-                cell = QTableWidgetItem(str(v)); cell.setToolTip(str(v)); self.net_table.setItem(r, c, cell)       # elided text stays readable
-            self.net_table.item(r, 0).setToolTip(f"{vals[0]} · link {vals[2]}")
+                self.net_table.setItem(r, c, QTableWidgetItem(str(v)))
             self.net_table.setItem(r, 3, QTableWidgetItem(""))
             self.net_table.setCellWidget(r, 3, StatusBadge(info.internet))
             if err and not rate:
@@ -1188,13 +1129,11 @@ class MainWindow(QMainWindow):
             self.net_table.setCellWidget(r, 7, StatusBadge(info.state))
             if info.state != "DISCONNECTED":
                 b = QPushButton("Disable" if info.enabled else "Enable")
-                b.setMinimumSize(84, 32)
+                b.setMinimumSize(110, 32)
                 b.setProperty("ifname", ifname)
                 b.setProperty("pill", "on" if info.enabled else "off")
                 b.clicked.connect(self._toggle_network)
-                cell = QWidget(); cell.setObjectName("cellWrap"); cell.setStyleSheet("#cellWrap { background: transparent; }"); lay = QHBoxLayout(cell); lay.setContentsMargins(4, 0, 4, 0); lay.addWidget(b)      # padding: the pill is never cut by the cell edge
-                self.net_table.setCellWidget(r, 8, cell)
-        self.net_table.fit()
+                self.net_table.setCellWidget(r, 8, b)
 
     def _optimistic_set_enabled(self, ifname, value):
         info = self.net_rows.get(ifname)
@@ -1247,7 +1186,7 @@ class MainWindow(QMainWindow):
         vals = [row["name"], self.fmt_bytes(row["size"] or 0), self._nice_datetime(row["completed"]), self.fmt_duration(row["duration"] or 0), self.fmt_bytes(row["avg_speed"] or 0) + "/s", self.fmt_bytes(row["peak_speed"] or 0) + "/s", row["networks_used"] or "—", row["path"], None]
         for c, v in enumerate(vals):
             if v is None: continue
-            self.history_table.setItem(0, c, self._text_item(v))
+            self.history_table.setItem(0, c, QTableWidgetItem(str(v)))
         self.history_table.setItem(0, 8, QTableWidgetItem(""))
         self.history_table.setCellWidget(0, 8, StatusBadge("COMPLETED"))
 
@@ -1258,13 +1197,9 @@ class MainWindow(QMainWindow):
             vals = [row["name"], self.fmt_bytes(row["size"] or 0), self._nice_datetime(row["completed"]), self.fmt_duration(row["duration"] or 0), self.fmt_bytes(row["avg_speed"] or 0) + "/s", self.fmt_bytes(row["peak_speed"] or 0) + "/s", row["networks_used"] or "—", row["path"], None]
             for c, v in enumerate(vals):
                 if v is None: continue
-                self.history_table.setItem(r, c, self._text_item(v))
+                self.history_table.setItem(r, c, QTableWidgetItem(str(v)))
             self.history_table.setItem(r, 8, QTableWidgetItem(""))
             self.history_table.setCellWidget(r, 8, StatusBadge("COMPLETED"))
-
-    @staticmethod
-    def _text_item(v):
-        it = QTableWidgetItem(str(v)); it.setToolTip(str(v)); return it          # text may be elided in a narrow window
 
     def clear_history(self):
         # Clear only the History view. Keep download records, Downloads rows,
@@ -1376,6 +1311,8 @@ class MainWindow(QMainWindow):
 
     def _details_data(self, rid, advanced=False):
         """Everything shown in Details, read from the record and the live worker. Never writes anything."""
+        if self._shutting_down.is_set():
+            return None
         row = self.db.get(rid)
         if not row:
             return None
@@ -1461,14 +1398,9 @@ class MainWindow(QMainWindow):
         return m
 
     def _show_more_menu(self, rid, pos=None):
-        try:
-            m = self._build_more_menu(rid)
-        except Exception as e:                       # never fail silently: a swallowed slot error looks like "the dots do nothing"
-            QMessageBox.warning(self, "Menu unavailable", f"Could not open the actions menu: {e}")
-            return
+        m = self._build_more_menu(rid)
         if m:
-            at = pos if pos is not None else QCursor.pos()
-            QTimer.singleShot(0, lambda: m.exec(at))    # open after the mouse-release event has finished (a popup opened inside it can be dismissed at once)
+            m.exec(pos if pos is not None else QCursor.pos())
 
     # ---- window-level drag & drop -------------------------------------------
     def dragEnterEvent(self, event):
@@ -1484,7 +1416,6 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.table.fit_columns()
-        self._fit_network_header()
 
     # Torrent actions
     _torrent_dialog_open = False
@@ -1847,11 +1778,8 @@ class MainWindow(QMainWindow):
             return
         target = self._defender_queue.pop(0)
         try:
-            # `-Command` joins its arguments into ONE script string, so a file name such as "a;calc.exe;.txt" would run code.
-            # The path travels in an environment variable instead; PowerShell reads it as data, never as script text.
             self._defender_proc = subprocess.Popen(
-                ["powershell", "-NoProfile", "-Command", "Start-MpScan -ScanPath $env:NEXUS_SCAN_PATH"],
-                env={**os.environ, "NEXUS_SCAN_PATH": target},
+                ["powershell", "-NoProfile", "-Command", "Start-MpScan", "-ScanPath", target]
             )
         except Exception:
             self._defender_proc = None
@@ -1898,6 +1826,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._shutting_down.set()
+        self.timer.stop()
+        self.net_timer.stop()
         if self.torrent_manager is not None:
             try:
                 for k, i in self.torrent_manager.all_status(): self.db.update_torrent(k, status=i.state)      # so a Pause survives the restart
@@ -1913,6 +1843,7 @@ class MainWindow(QMainWindow):
         scan_thread = self._last_scan_thread
         if scan_thread is not None and scan_thread.is_alive():
             scan_thread.join(1.5)
+        self.db.close()
         super().closeEvent(event)
 
 
@@ -1940,17 +1871,10 @@ def apply_theme(app, settings=None):
                         (QPalette.ColorRole.Base, theme.SURFACE), (QPalette.ColorRole.AlternateBase, theme.SURFACE2),
                         (QPalette.ColorRole.Text, theme.TEXT), (QPalette.ColorRole.Button, theme.SURFACE2),
                         (QPalette.ColorRole.ButtonText, theme.TEXT), (QPalette.ColorRole.Highlight, theme.ACCENT),
-                        (QPalette.ColorRole.HighlightedText, theme.ON_ACCENT), (QPalette.ColorRole.ToolTipBase, theme.SURFACE2),
+                        (QPalette.ColorRole.HighlightedText, "#04141f"), (QPalette.ColorRole.ToolTipBase, theme.SURFACE2),
                         (QPalette.ColorRole.ToolTipText, theme.TEXT), (QPalette.ColorRole.PlaceholderText, theme.FAINT)):
         pal.setColor(role, QColor(color))
     app.setPalette(pal)
     app.setStyleSheet(theme.build_qss())
-    if not isinstance(getattr(app, "_nx_fader", None), theme.DialogFader):   # install once, not per call
-        app._nx_fader = theme.DialogFader(app)
-        app.installEventFilter(app._nx_fader)
-    for w in app.topLevelWidgets():                   # recolour icons + custom-painted widgets already on screen
-        theme.retint_icons(w); w.update()
-    hints = app.styleHints()
-    if not getattr(app, "_nx_scheme_hooked", False) and hasattr(hints, "colorSchemeChanged"):
-        app._nx_scheme_hooked = True                  # theme = System: follow the OS when it flips light/dark
-        hints.colorSchemeChanged.connect(lambda *_: theme.appearance_state()["theme"] == "system" and apply_theme(app, {"theme": "system"}))
+    app._nx_fader = theme.DialogFader(app)
+    app.installEventFilter(app._nx_fader)

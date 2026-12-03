@@ -85,10 +85,10 @@ class DownloadDelegate(QStyledItemDelegate):
         sel = bool(opt.state & QStyle.StateFlag.State_Selected)
         hov = (row == self.t.hover_row)
         if sel:
-            p.fillRect(r, theme.accent_alpha(30))
+            p.fillRect(r, QColor(34, 211, 238, 30))
         elif hov:
-            p.fillRect(r, theme.tint(9))
-        p.setPen(QColor(theme.ROW_LINE)); p.drawLine(r.left(), r.bottom(), r.right(), r.bottom())
+            p.fillRect(r, QColor(255, 255, 255, 9))
+        p.setPen(QColor("#1d232c")); p.drawLine(r.left(), r.bottom(), r.right(), r.bottom())
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         status = self.t.status_at(row)
         pad = 10
@@ -160,7 +160,7 @@ class DownloadDelegate(QStyledItemDelegate):
         pct = int(round(float(idx.data(R_PCT) or 0)))
         p.drawText(QRect(r.left() + pad, y, r.width() - 2 * pad, fm.height()), Qt.AlignmentFlag.AlignVCenter, f"{pct}%")
         track = QRectF(r.left() + pad, y + fm.height() + 5, r.width() - 2 * pad, bar_h)
-        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(theme.TRACK)); p.drawRoundedRect(track, 3, 3)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor("#232a35")); p.drawRoundedRect(track, 3, 3)
         w = track.width() * max(0.0, min(100.0, shown)) / 100.0
         if w > 0.5:
             p.setBrush(color); p.drawRoundedRect(QRectF(track.left(), track.top(), max(w, 6), bar_h), 3, 3)
@@ -170,7 +170,7 @@ class DownloadDelegate(QStyledItemDelegate):
             hot = (self.t.hover_btn == (row, name))
             down = hot and self.t.pressed_btn == (row, name)
             if hot:
-                p.setPen(Qt.PenStyle.NoPen); p.setBrush(theme.accent_alpha(60 if down else 34)); p.drawRoundedRect(QRectF(rect), 8, 8)
+                p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(34, 211, 238, 60 if down else 34)); p.drawRoundedRect(QRectF(rect), 8, 8)
             icon("more", theme.ACCENT if hot else theme.MUTED).paint(p, rect.adjusted(6, 6, -6, -6))
 
 

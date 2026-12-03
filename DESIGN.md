@@ -1,4 +1,4 @@
-# Design System — Nexus Downloader v10
+# Design System — Nexus Downloader v10.5
 
 **Status:** Current UI patterns plus explicit future design requirements.  
 **Reference:** user-provided network-combiner dashboard image.  
@@ -32,8 +32,8 @@ Proposed theme tokens:
 
 Theme implementation should centralize tokens instead of scattering literal colors across widgets. Color values above are design direction; validate contrast and actual rendering before adopting.
 
-### Accent presets
-Implemented: orange (default), purple, blue, green, red, teal, pink. On the Light palette the accent is darkened until it reads at 4.5:1 on the surface. The swatch selection ring uses the text colour. Preserve semantic success/warning/error colors independently of the chosen accent.
+### Accent presets planned
+Orange, purple, blue, green, red, teal, pink. Preserve semantic success/warning/error colors independently of the chosen accent.
 
 ## 3. Typography
 
@@ -115,6 +115,3 @@ Use Qt layouts, splitters, size policies, and sensible minimum sizes. On narrowe
 - Theme selection persists after restart.
 - Existing download/torrent actions remain discoverable and functional.
 - Keyboard navigation, focus, and reduced-motion behavior are tested.
-
-### Themes (implemented)
-Settings > Appearance > Theme: Dark (default), Light, System. System follows the OS colour scheme (dark when the OS does not say) and updates live when it changes. All neutral and semantic colours are tokens in `gui/theme.py` (`_DARK`, `_LIGHT`); contrast is checked in tests/test_appearance.py.

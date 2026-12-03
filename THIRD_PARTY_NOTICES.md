@@ -1,33 +1,49 @@
-# Third-Party Notices — Nexus Downloader
+# Third-Party Notices — Nexus Downloader v10.5
 
-Nexus Downloader's own source is MIT-licensed (see `LICENSE`). Dependencies are **not** relicensed; each keeps its license. Licenses below were read from the installed package metadata (PySide6 6.12.0, httpx 0.28.1, psutil 7.2.2, libtorrent 2.1.1.0, checked 2026-11-03). Nothing is bundled in this repository except the assets listed below: dependencies are installed by `pip`.
+Nexus Downloader is distributed under the MIT License (see `LICENSE`). This file lists the
+third-party packages it depends on and their licenses. The Nexus source itself is MIT-licensed;
+the dependencies below are **not** relicensed — each keeps its own license and copyright.
 
 ## Direct dependencies (`requirements.txt`)
 
-| Package | License (package metadata) | Notes |
-|---|---|---|
-| PySide6 (+ shiboken6, Essentials, Addons) | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | Qt for Python; Qt itself is LGPL-3.0/GPL/commercial |
-| httpx | BSD-3-Clause | earlier drafts of this file said Apache-2.0 — that was wrong |
-| psutil | BSD-3-Clause | |
-| libtorrent | "BSD" (upstream libtorrent is BSD-3-Clause) | earlier drafts said Boost — that was wrong. The pip wheel ships no license file, so confirm against upstream before redistributing binaries |
+| Package | Version (minimum) | License | Copyright |
+|---|---|---|---|
+| PySide6 | >=6.5 | LGPL-3.0 (with Qt Company licensing options for commercial use) | The Qt Company / PySide6 Contributors |
+| httpx | >=0.25 | Apache-2.0 | Encode / httpx contributors |
+| psutil | >=5.9 | BSD-3-Clause | Giampaolo Rodolà |
+| libtorrent | >=2.0.9 | Boost Software License-1.0 | Arvid Norberg / libtorrent contributors |
 
-Transitive runtime dependencies seen in the verified environment: httpcore (BSD-3-Clause), h11 (MIT), anyio (MIT), idna (BSD-3-Clause), sniffio (MIT OR Apache-2.0), certifi (MPL-2.0).
+### Notes
+
+- **PySide6 / Qt**: PyQt/PySide are LGPL-3.0. The application links against the Qt
+  libraries at runtime. Under LGPL-3.0 the user has the right to replace the library with
+  a different build of the same version, and the application must allow the user to do so.
+  Packaged binaries must therefore make it possible to swap the Qt shared libraries.
+- **httpx**: Apache-2.0. Includes the Apache License text; see the package's `LICENSE` file
+  when installed.
+- **psutil**: BSD-3-Clause. See the package's `LICENSE` file when installed.
+- **libtorrent**: Boost Software License-1.0. See the package's `LICENSE` file when
+  installed. If libtorrent cannot be installed (e.g. on a Python version without a wheel)
+  the app starts without it and the Torrents tab explains why — no data is lost.
 
 ## Bundled assets
 
 | Asset | Origin | License |
 |---|---|---|
-| `assets/logo.png`, `logo_64.png`, `logo_source.png`, `nexus.ico` | Unknown: earlier text said "provided with the project" | **Unresolved**. Owner must confirm authorship and license before publishing |
+| `assets/logo.png`, `assets/logo_source.png`, `assets/logo_64.png`, `assets/nexus.ico` | Provided with the project | Included by project right; do not redistribute separately without permission |
 
-No fonts are bundled (the UI uses system fonts).
+## What this means for distribution
 
-## Distribution obligations
+- The Nexus application source is MIT-licensed and may be copied, modified and redistributed
+  freely under the MIT terms.
+- Any distributed binary must include or offer the LGPL-3.0 Qt libraries (or let the user
+  install them), and must include the notices for httpx, psutil and libtorrent.
+- This document is a best-effort inventory based on the declared dependencies at the time
+  of writing. If a dependency's license changes, or a transitive dependency is added,
+  this file must be updated before release.
 
-- **Source from git/pip (current model):** users install PySide6 themselves; nothing extra is required beyond keeping `LICENSE` and this file.
-- **If a packaged executable is ever built:** include the LGPL-3.0 text and Qt/PySide6 notices, keep Qt as replaceable shared libraries (do not statically bundle in a way that prevents swapping), include BSD notices for httpx/httpcore/psutil/libtorrent/idna and the MPL-2.0 text for certifi (file-level copyleft: ship its source/notice). Re-check before each release.
+## Open questions
 
-## Open questions for the owner
-
-1. Who holds copyright on the Nexus source? `LICENSE` says "Nexus Downloader Contributors" (a placeholder, not a legal person). Replace with the real holder(s); contributors' rights must also be addressed once outside contributions are merged.
-2. Authorship/licence of the logo and icon files.
-3. Whether any code was copied from other projects (none identified in this review, but not proven).
+- The exact copyright holder(s) of the original Nexus source code should be confirmed
+  before publishing under the MIT license. `LICENSE` currently uses a placeholder
+  ("Nexus Downloader Contributors"). See `docs/RELEASE_CHECKLIST.md`.

@@ -62,8 +62,3 @@ Track for the autonomous audit/repair/release run. Updated after each phase.
 ## Blockers
 - None blocking. test_one_adapter is a load-sensitive benchmark (not a defect).
 - Copyright holder name in LICENSE is a placeholder - needs confirmation before publishing.
-
-## Repair run (post-audit)
-- Skills read: systematic-debugging, test-driven-development, bug-hunter, code-review-skill, performance-optimization, code-simplification, ui-ux-pro-max, modern-web-design (not applicable to the native app beyond contrast/motion principles), animate, ponytail. These were read from the assistant's installed copies; the maintainer's local skills folder was not reachable from the cloud sandbox.
-- FreeLLMAPI: not available in this run (no tool found); the earlier PASS entry above was not re-verified.
-- Backup: pre-repair archive and the original ZIP kept next to the working copy. Phases 1-5 completed with red/green tests; results in TEST_RESULTS.md.

@@ -45,6 +45,3 @@ Environment: Windows, Python 3.12.10, PySide6 6.12.0, httpx 0.28.1, psutil 7.2.2
 - Copyright holder name in LICENSE is a placeholder (Nexus Downloader Contributors). Must be confirmed before publishing.
 - Light/system theme is implemented but not exercised on a real display in this environment.
 - Python 3.13 not checked (only 3.12 available)
-
-## 8. Status after the repair run
-Audit findings C-01 to C-07 and the related items P-04 to P-07 are fixed and covered by tests; see BUG_FIX_REPORT.md ("Repair run") and TEST_RESULTS.md. Items still open are listed under "Remaining issues" there.

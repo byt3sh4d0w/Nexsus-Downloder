@@ -1,4 +1,4 @@
-# Test Plan — Nexus Downloader v10
+# Test Plan — Nexus Downloader v10.5
 
 ## 1. Goals
 

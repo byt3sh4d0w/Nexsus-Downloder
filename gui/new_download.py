@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 from . import theme
 from .icons import icon
-from core.security import validate_download_url, safe_filename, refuse_https_downgrade
+from core.security import validate_download_url, safe_filename
 from core.network_monitor import is_combinable
 
 
@@ -265,7 +265,6 @@ class NewDownloadDialog(QDialog):
                 timeout=httpx.Timeout(8.0, connect=5.0),
                 verify=True,
                 headers=headers,
-                event_hooks={"request": [refuse_https_downgrade(url)]},     # a failed probe just falls back to the URL's own file name
             ) as client:
 
                 # HEAD is cheap and normally contains Content-Disposition.
