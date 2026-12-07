@@ -55,7 +55,7 @@ def torrent_payloads(mime):
         for u in mime.urls():
             f = u.toLocalFile()
             if f and f.lower().endswith(".torrent"):
-                out.append(f)
+                out.append(os.path.normpath(f))
             elif u.toString().lower().startswith("magnet:"):
                 out.append(u.toString())
     if not out and mime.hasText():

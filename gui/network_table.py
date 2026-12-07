@@ -4,7 +4,7 @@ hidden or clipped. A horizontal scrollbar only appears when even that cannot fit
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QHeaderView, QTableWidget
 
-PAD = 22          # the theme's `QTableWidget::item` padding (10 px each side) also shrinks cell widgets: that clipped the Action button
+PAD = 12          # the theme's `QTableWidget::item` padding (10 px each side) also shrinks cell widgets: that clipped the Action button
 
 C_NET, C_IP, C_LINK, C_INET, C_LAT, C_SPEED, C_USED, C_STATE, C_ACT = range(9)
 
@@ -35,14 +35,16 @@ class FitTable(QTableWidget):
                 if avail >= sum(w for c, w in fixed.items() if c not in hidden) + name_min + flex_min:
                     break
                 hidden.add(col)
-            room = avail - sum(w for c, w in fixed.items() if c not in hidden)
-            flex = min(flex_pref, max(flex_min, room - name_pref))          # the flex column absorbs the squeeze first
-            name = max(name_min, room - flex)
+            room = avail - 2 - sum(w for c, w in fixed.items() if c not in hidden)
+            flex = 0 if self.FLEX in hidden else min(flex_pref, max(flex_min, room - name_pref))  # the flex column absorbs the squeeze first
+            name = max(min(name_min, max(40, room - flex)), room - flex)
             for c in range(len(self.HEADERS)):
                 self.setColumnHidden(c, c in hidden)
             for c, w in fixed.items():
                 self.setColumnWidth(c, w)
-            self.setColumnWidth(self.FLEX, flex); self.setColumnWidth(self.NAME, name)
+            if self.FLEX not in hidden:
+                self.setColumnWidth(self.FLEX, flex)
+            self.setColumnWidth(self.NAME, name)
         finally:
             self._fitting = False
 
@@ -63,18 +65,22 @@ class NetworkTable(FitTable):
     NAME, FLEX, DROP_ORDER = C_NET, C_USED, (C_LINK, C_SPEED, C_LAT)
 
     def widths(self):
-        fm = self.fontMetrics(); ch = max(6, fm.horizontalAdvance("0")); badge = fm.horizontalAdvance("No Internet") + 26 + 8 + PAD
-        fixed = {C_IP: ch * 15 + PAD, C_LINK: ch * 10 + PAD, C_LAT: ch * 7 + PAD, C_SPEED: ch * 10 + PAD,
-                 C_INET: badge, C_STATE: badge, C_ACT: max(84, fm.horizontalAdvance("Disable") + 40) + 8 + PAD}
-        return fixed, ch * 11 + PAD, ch * 22, ch * 6 + PAD, ch * 30
+        fm = self.fontMetrics(); ch = max(6, fm.horizontalAdvance("0"))
+        inet_w = fm.horizontalAdvance("No Internet") + 10 + PAD
+        state_w = fm.horizontalAdvance("Disabled") + 10 + PAD
+        act_w = max(84, fm.horizontalAdvance("Disable") + 24) + 8 + PAD
+        ip_w = fm.horizontalAdvance("192.168.1.1") + PAD
+        fixed = {C_IP: ip_w, C_LINK: ch * 9 + PAD, C_LAT: ch * 6 + PAD, C_SPEED: ch * 9 + PAD,
+                 C_INET: inet_w, C_STATE: state_w, C_ACT: act_w}
+        return fixed, ch * 4 + PAD, ch * 14, ch * 2 + PAD, ch * 20
 
 
 class HistoryTable(FitTable):
     HEADERS = ("File Name", "Size", "Completed", "Duration", "Average Speed", "Peak Speed", "Networks Used", "Location", "Status")
-    NAME, FLEX, DROP_ORDER = 0, 7, (5, 3, 6, 4)          # Peak, Duration, Networks Used, Average speed go first; Location shrinks before any of them
+    NAME, FLEX, DROP_ORDER = 0, 7, (5, 3, 6, 4, 7)      # Peak, Duration, Networks Used, Average speed, then Location go before horizontal scroll
 
     def widths(self):
         fm = self.fontMetrics(); ch = max(6, fm.horizontalAdvance("0"))
-        fixed = {1: ch * 9 + PAD, 2: ch * 17 + PAD, 3: ch * 8 + PAD, 4: ch * 11 + PAD, 5: ch * 11 + PAD, 6: ch * 16 + PAD,
-                 8: fm.horizontalAdvance("Completed") + 26 + 8 + PAD}
-        return fixed, ch * 11 + PAD, ch * 26, ch * 6 + PAD, ch * 30
+        fixed = {1: ch * 8 + PAD, 2: ch * 16 + PAD, 3: ch * 8 + PAD, 4: ch * 10 + PAD, 5: ch * 10 + PAD, 6: ch * 15 + PAD,
+                 8: fm.horizontalAdvance("Completed") + 26 + PAD}
+        return fixed, ch * 10 + PAD, ch * 24, ch * 6 + PAD, ch * 28

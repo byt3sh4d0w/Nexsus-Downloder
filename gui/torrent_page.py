@@ -13,9 +13,9 @@ from .torrent_details import TorrentDetailsPanel
 C_NAME, C_SIZE, C_STATUS, C_DOWN, C_UP, C_PEERS, C_SEEDS, C_PROG, C_PATH, C_KEY, C_ETA, C_ACT = range(12)
 HEADERS = ["Name", "Size", "Status", "Download", "Upload", "Peers", "Seeds", "Progress", "Save Path", "Info Hash", "ETA", ""]
 VISUAL = [C_NAME, C_SIZE, C_STATUS, C_PROG, C_DOWN, C_UP, C_ETA, C_PEERS, C_SEEDS, C_PATH, C_KEY, C_ACT]
-CHARS = {C_SIZE: 8, C_PROG: 12, C_DOWN: 9, C_UP: 9, C_ETA: 7, C_PEERS: 5, C_SEEDS: 5, C_PATH: 18}      # status width is measured from the pill
+CHARS = {C_SIZE: 8, C_PROG: 8, C_DOWN: 9, C_UP: 9, C_ETA: 7, C_PEERS: 5, C_SEEDS: 5, C_PATH: 15}      # status width is measured from the pill
 DROP_ORDER = [C_PATH, C_UP, C_SEEDS, C_PEERS, C_SIZE, C_ETA, C_DOWN]       # hidden first when the window is narrow
-NAME_MIN_CHARS = 18
+NAME_MIN_CHARS = 15
 
 
 class TorrentTable(QTableWidget):

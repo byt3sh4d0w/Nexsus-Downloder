@@ -6,6 +6,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import _isolate  # noqa: F401,E402  (keeps tests out of the real ~/NexusDownloader; must stay first)
 from core import downloader as D
 from core import scheduler as S
 from core.network_monitor import NetworkMonitor, is_virtual
@@ -236,6 +237,27 @@ class HttpCorrectness(Base):
         s = self.sim(4 * MB)
         j, dt, ok = run(D, s, [B]); self.done(j, dt, ok)
         self.assertEqual(set(s.served), {B}, "server saw bytes only from the selected source address")
+
+
+class SimultaneousJobs(Base):
+    def test_two_jobs_share_two_adapters_and_rates_are_summed_across_jobs(self):
+        import time
+        from core.network_monitor import attribute_rates
+        s = self.sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
+        j1, _ = make_downloader(D, s, [A, B]); j2, _ = make_downloader(D, s, [A, B])
+        j1.start(); j2.start()
+        seen = {}
+        t0 = time.time()
+        while time.time() - t0 < 60 and (j1.info.status == "DOWNLOADING" or j2.info.status == "DOWNLOADING" or j1.info.status == "QUEUED"):
+            if j1.info.status == j2.info.status == "DOWNLOADING":
+                per_ip, _ = attribute_rates([j1.adapter_report(), j2.adapter_report()], j1.info.speed + j2.info.speed)
+                for ip, r in per_ip.items():
+                    seen[ip] = max(seen.get(ip, 0.0), r)
+            time.sleep(0.1)
+        j1.wait(60); j2.wait(60)
+        self.assertEqual((j1.info.status, j2.info.status), ("COMPLETED", "COMPLETED"))
+        for ip in (A, B):
+            self.assertGreater(seen.get(ip, 0), 0, f"adapter {ip} measured while both jobs ran")
 
 
 class Reliability(Base):

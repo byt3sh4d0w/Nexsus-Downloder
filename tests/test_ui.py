@@ -254,7 +254,7 @@ class UiTests(unittest.TestCase):
         seen = []
         with mock.patch.object(TN.M.QDesktopServices, "openUrl", lambda u: seen.append(u.toLocalFile()) or True):
             m._acts["open"].trigger(); m._acts["folder"].trigger()
-        self.assertEqual(seen, [path, self.d])
+        self.assertEqual([os.path.normpath(x) for x in seen], [os.path.normpath(path), os.path.normpath(self.d)])
         m._acts["copy"].trigger(); self.assertEqual(QGuiApplication.clipboard().text(), self.srv.url("/f"))
         shown = []
         with mock.patch.object(TN.M, "DownloadDetailsDialog", lambda prov, p: type("D", (), {"exec": lambda s_: shown.append((prov(False), prov(True)))})()):

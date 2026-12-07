@@ -11,22 +11,43 @@ from collections import deque
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QTimer, Qt, QRect, QSize, QPointF
 from PySide6.QtGui import QColor, QFontMetrics, QLinearGradient, QPaintEvent, QBrush, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QDialog, QFileDialog, QWidget
+from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QWidget
 
-# ---- base (unchanged) tokens ---------------------------------------------
-BG = "#0f1115"          # window
-SIDEBAR = "#0b0d11"
-SURFACE = "#151920"     # panels / table
-SURFACE2 = "#1b2029"    # inputs, hovered surfaces
-BORDER = "#252c37"
-TEXT = "#e8edf3"
-MUTED = "#8b96a5"
-FAINT = "#5c6675"
-ACCENT = "#22d3ee"      # cyan  <- the active accent, changed by apply_accent()
-ACCENT2 = "#3b9eff"     # blue  <- companion highlight for the active accent
-SUCCESS = "#34d399"
-WARN = "#f5b955"
-DANGER = "#f7768e"
+# ---- palettes ------------------------------------------------------------
+# Every neutral/semantic colour the stylesheet and the custom-painted widgets use lives in one of
+# these two dicts; apply_palette() copies the active one onto module-level names (BG, TEXT, ...)
+# which is what the rest of the GUI reads (``theme.BG``). ACCENT/ACCENT2 are separate: they come
+# from the accent preset and are contrast-fitted for the light palette (see _sync_tokens).
+_DARK = dict(
+    BG="#0f1115", SIDEBAR="#0b0d11", SURFACE="#151920", SURFACE2="#1b2029", BORDER="#252c37",
+    TEXT="#e8edf3", MUTED="#8b96a5", FAINT="#5c6675",
+    SUCCESS="#34d399", WARN="#f5b955", DANGER="#f7768e",
+    ON_ACCENT="#04141f",                                   # label colour on an accent-filled button
+    TINT="255,255,255",                                    # r,g,b of faint hover overlays
+    HOVER_BG="#222936", HOVER_BORDER="#354052", SUNKEN="#11151b", INPUT_HOVER_BORDER="#323b49",
+    ROW_LINE="#1d232c", SCROLL="#2a3340", SCROLL_HOVER="#384456",
+    IND_BORDER="#3a4454", IND_HOVER_BORDER="#5b6a80", IND_HOVER_BG="#161b23",
+    IND_DIS_BG="#12161c", IND_DIS_BORDER="#232a34", IND_CHK_DIS_BORDER="#2a3440",
+    DASH="#2c3542", LONG_TEXT="#cbd5e1", IND_CHECK_OFF="#4a5666", TRACK="#232a35",
+    S_STOPPED="#9aa4b2", S_QUEUED="#a8b0bb", S_META="#b18cff", S_RETRY="#ffa94d",
+)
+_LIGHT = dict(
+    BG="#f4f6f9", SIDEBAR="#e9edf2", SURFACE="#ffffff", SURFACE2="#eef1f5", BORDER="#d5dbe3",
+    TEXT="#16202c", MUTED="#4b5868", FAINT="#6b7686",
+    SUCCESS="#0b7a55", WARN="#8a5a00", DANGER="#c0243c",
+    ON_ACCENT="#ffffff",
+    TINT="0,0,0",
+    HOVER_BG="#e3e8ef", HOVER_BORDER="#b9c3d0", SUNKEN="#e6eaf0", INPUT_HOVER_BORDER="#b4beca",
+    ROW_LINE="#e3e7ed", SCROLL="#c3ccd8", SCROLL_HOVER="#a9b4c3",
+    IND_BORDER="#98a4b5", IND_HOVER_BORDER="#6f7f95", IND_HOVER_BG="#f0f3f7",
+    IND_DIS_BG="#eceff3", IND_DIS_BORDER="#d5dbe3", IND_CHK_DIS_BORDER="#cbd3de",
+    DASH="#b9c3d0", LONG_TEXT="#2f3b4b", IND_CHECK_OFF="#8a97a8", TRACK="#dde3ea",
+    S_STOPPED="#5b6676", S_QUEUED="#556071", S_META="#6d44c9", S_RETRY="#a35a00",
+)
+_PALETTES = {"dark": _DARK, "light": _LIGHT}
+globals().update(_DARK)                 # defaults, so the names exist for linters/imports; apply_palette() takes over below
+ACCENT = "#22d3ee"      # active accent, set by apply_accent()
+ACCENT2 = "#3b9eff"     # companion highlight for the active accent
 FONT = "'Segoe UI Variable Text', 'Segoe UI', 'Inter', 'SF Pro Text', 'Helvetica Neue', sans-serif"
 
 # ---- accent presets ------------------------------------------------------
@@ -48,24 +69,94 @@ DEFAULT_ACCENT = "orange"
 # persisted keys are: accent, theme ("dark" | "light" | "system"), reduced_motion,
 # animation_enabled.
 APPEARANCE_KEYS = ("accent", "theme", "reduced_motion", "animation_enabled")
-_app_state = {"accent": DEFAULT_ACCENT, "theme": "dark", "reduced_motion": False, "animation_enabled": True}
+_app_state = {"accent": DEFAULT_ACCENT, "theme": "dark", "palette": "dark", "reduced_motion": False, "animation_enabled": True}
+STATUS_COLORS = {}      # mutated in place (never rebound): other modules hold a reference to this dict
 
 
 def _hex_to_qcolor(hex_color):
     return QColor(hex_color)
 
 
-def apply_accent(name):
+def _luminance(hex_color):
+    c = QColor(hex_color)
+    f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(c.redF()) + 0.7152 * f(c.greenF()) + 0.0722 * f(c.blueF())
+
+
+def _contrast(a, b):
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _fit_contrast(hex_color, against="#ffffff", minimum=4.6):
+    """Darken `hex_color` (keeping its hue) until it reads at >= `minimum`:1 on `against`."""
+    c = QColor(hex_color)
+    h, s, l, _ = c.getHsl()
+    while _contrast(c.name(), against) < minimum and l > 0:
+        l -= 4
+        c = QColor.fromHsl(h, s, l)
+    return c.name()
+
+
+def _status_colors():
+    return {
+        "DOWNLOADING": ACCENT, "ACTIVE": ACCENT, "SEEDING": ACCENT,
+        "PAUSED": WARN, "STOPPED": S_STOPPED, "COMPLETED": SUCCESS, "ONLINE": SUCCESS,
+        "ERROR": DANGER, "NO INTERNET": DANGER, "QUEUED": S_QUEUED, "METADATA": S_META,
+        "CHECKING": S_QUEUED, "DISABLED": S_META, "DISCONNECTED": FAINT, "RETRYING": S_RETRY,
+    }
+
+
+def _sync_tokens():
+    """Derive ACCENT/ACCENT2 (contrast-fitted on the light palette) and STATUS_COLORS from the
+    current accent + palette. Cheap; called whenever either changes."""
+    global ACCENT, ACCENT2
+    ACCENT, ACCENT2 = ACCENT_PRESETS[_app_state["accent"]]
+    if _app_state["palette"] == "light":
+        ACCENT, ACCENT2 = _fit_contrast(ACCENT, SURFACE), _fit_contrast(ACCENT2, SURFACE)
+    STATUS_COLORS.clear()
+    STATUS_COLORS.update(_status_colors())
+
+
+def _os_scheme():
+    """'dark' | 'light' | None when the OS (or this Qt build) does not say."""
+    try:
+        from PySide6.QtGui import QGuiApplication
+        if QGuiApplication.instance() is not None:
+            return {"Dark": "dark", "Light": "light"}.get(QGuiApplication.styleHints().colorScheme().name)
+    except Exception:
+        pass
+    return None
+
+
+def palette_name():
+    """The palette actually in use: 'dark' or 'light' (never 'system')."""
+    return _app_state["palette"]
+
+
+def apply_palette(mode):
+    """Select Dark, Light or System ('system' follows the OS colour scheme, dark when unknown;
+    anything unrecognised is dark). Rebinds the colour tokens; callers rebuild the stylesheet."""
+    mode = str(mode or "").strip().lower()
+    if mode not in ("dark", "light", "system"):
+        mode = "dark"
+    name = (_os_scheme() or "dark") if mode == "system" else mode
+    _app_state["theme"], _app_state["palette"] = mode, name
+    globals().update(_PALETTES[name])
+    _sync_tokens()
+
+
+def apply_accent(name, rebuild=True):
     """Activate an accent preset. Updates the module-level ACCENT/ACCENT2 tokens that
     build_qss() and the combiner read, and immediately rebuilds the running application
     stylesheet so the change is visible without restarting. Safe to call at any time;
-    does not touch the semantic success/warning/error colors."""
-    global ACCENT, ACCENT2
+    does not touch the semantic success/warning/error colors. Pass rebuild=False when the
+    caller rebuilds the stylesheet itself (apply_theme does), to avoid doing it twice."""
     key = str(name or "").strip().lower()
     if key not in ACCENT_PRESETS:
         key = DEFAULT_ACCENT
-    ACCENT, ACCENT2 = ACCENT_PRESETS[key]
     _app_state["accent"] = key
+    _sync_tokens()
     # Drop the cached checkmark PNGs: they are painted in the *previous* accent color and
     # build_qss() only regenerates them when the file is missing.
     try:
@@ -80,13 +171,14 @@ def apply_accent(name):
         pass
     # Rebuild the live stylesheet so the recolor is immediate. No QApplication -> nothing
     # to update (e.g. when apply_accent is called before the app exists).
-    try:
-        from PySide6.QtWidgets import QApplication
-        app = QApplication.instance()
-        if app is not None:
-            app.setStyleSheet(build_qss())
-    except Exception:
-        pass
+    if rebuild:
+        try:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.setStyleSheet(build_qss())
+        except Exception:
+            pass
     return key
 
 
@@ -95,7 +187,7 @@ def set_appearance(accent=None, theme=None, reduced_motion=None, animation_enabl
     if accent is not None:
         apply_accent(accent)
     if theme is not None:
-        _app_state["theme"] = theme
+        apply_palette(theme)
     if reduced_motion is not None:
         _app_state["reduced_motion"] = bool(reduced_motion)
     if animation_enabled is not None:
@@ -110,15 +202,10 @@ def is_reduced_motion():
     return bool(_app_state.get("reduced_motion")) or not bool(_app_state.get("animation_enabled", True))
 
 
-# Activate the default on import so the tokens are never stale.
-apply_accent(DEFAULT_ACCENT)
+# Activate the defaults on import so the tokens are never stale.
+apply_palette("dark")
+apply_accent(DEFAULT_ACCENT, rebuild=False)
 
-STATUS_COLORS = {
-    "DOWNLOADING": ACCENT, "ACTIVE": ACCENT, "SEEDING": ACCENT,
-    "PAUSED": WARN, "STOPPED": "#9aa4b2", "COMPLETED": SUCCESS, "ONLINE": SUCCESS,
-    "ERROR": DANGER, "NO INTERNET": DANGER, "QUEUED": "#a8b0bb", "METADATA": "#b18cff",
-    "CHECKING": "#a8b0bb", "DISABLED": "#b18cff", "DISCONNECTED": FAINT, "RETRYING": "#ffa94d",
-}
 # What users read. Engine/database keep the raw status strings.
 STATUS_LABELS = {
     "QUEUED": "Queued", "DOWNLOADING": "Downloading", "PAUSED": "Paused", "COMPLETED": "Completed",
@@ -159,17 +246,64 @@ def apply_appearance_from_settings(settings):
     acc = settings.get("accent")
     theme_mode = settings.get("theme")
     if acc is not None:
-        apply_accent(acc)
+        apply_accent(acc, rebuild=False)   # apply_theme() rebuilds the stylesheet once, afterwards
     if theme_mode is not None:
-        _app_state["theme"] = theme_mode
+        apply_palette(theme_mode)
     if "reduced_motion" in settings:
         _app_state["reduced_motion"] = bool(settings["reduced_motion"])
     if "animation_enabled" in settings:
         _app_state["animation_enabled"] = bool(settings["animation_enabled"])
 
 
+def tint(alpha):
+    """Faint overlay colour for hover/track fills: white on dark, black on light (alpha 0-255)."""
+    r, g, b = (int(v) for v in TINT.split(","))
+    return QColor(r, g, b, alpha)
+
+
+def accent_alpha(alpha):
+    """The current accent as a translucent overlay (selected rows, pressed buttons), alpha 0-255."""
+    c = QColor(ACCENT); c.setAlpha(alpha)
+    return c
+
+
+def _lighten(hex_color, amount=18):
+    c = QColor(hex_color); h, s, l, _ = c.getHsl()
+    return QColor.fromHsl(h, s, min(255, l + int(255 * amount / 100))).name()
+
+
+def themed_icon(widget, name, token, size=0):
+    """Give `widget` the icon `name` in the *current* value of colour token `token` ("TEXT", "ACCENT",
+    ...) and remember the recipe, so retint_icons() can recolour it when the palette or accent changes."""
+    widget.setProperty("nxIcon", f"{name}:{token}:{size}")
+    _paint_icon(widget)
+
+
+def _paint_icon(widget):
+    spec = widget.property("nxIcon")
+    if not spec:
+        return
+    from .icons import icon
+    name, token, size = str(spec).split(":")
+    ic = icon(name, globals()[token])
+    if isinstance(widget, QLabel):
+        widget.setPixmap(ic.pixmap(int(size), int(size)))
+    else:
+        widget.setIcon(ic)
+
+
+def retint_icons(root):
+    for w in root.findChildren(QWidget):
+        _paint_icon(w)
+
+
+def _rgba(hex_color, alpha):
+    c = QColor(hex_color)
+    return f"rgba({c.red()},{c.green()},{c.blue()},{alpha})"
+
+
 def build_qss():
-    CHECK_ON = _check_png("check_on", ACCENT); CHECK_OFF = _check_png("check_off", "#4a5666")
+    CHECK_ON = _check_png("check_on", ACCENT); CHECK_OFF = _check_png("check_off", IND_CHECK_OFF)
     # Selected/highlighted states use the *active accent* with a low alpha, so an accent
     # change recolors them consistently instead of leaving a hardcoded cyan behind.
     def _a(hex_color, alpha):
@@ -204,7 +338,7 @@ QPushButton#navButton:focus {{ border: 1px solid {ACCENT}; }}
 #pageTitle {{ font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }}
 #sectionTitle {{ font-size: 15px; font-weight: 700; }}
 #muted {{ color: {MUTED}; }}
-#warning {{ color: {WARN}; padding: 10px 12px; background: rgba(245,185,85,0.10); border: 1px solid rgba(245,185,85,0.28); border-radius: 8px; }}
+#warning {{ color: {WARN}; padding: 10px 12px; background: {_rgba(WARN,'0.10')}; border: 1px solid {_rgba(WARN,'0.28')}; border-radius: 8px; }}
 #networkMode {{ color: {ACCENT}; font-weight: 600; padding: 8px 12px; background: {A07}; border: 1px solid {A18}; border-radius: 8px; }}
 
 /* inputs */
@@ -212,7 +346,7 @@ QLineEdit, QSpinBox, QComboBox {{
     background: {SURFACE2}; border: 1px solid {BORDER}; border-radius: 8px; padding: 7px 11px;
     color: {TEXT}; min-height: 20px; selection-background-color: {A35};
 }}
-QLineEdit:hover, QSpinBox:hover, QComboBox:hover {{ border-color: #323b49; }}
+QLineEdit:hover, QSpinBox:hover, QComboBox:hover {{ border-color: {INPUT_HOVER_BORDER}; }}
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {ACCENT}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{ background: {SURFACE2}; border: 1px solid {BORDER}; selection-background-color: {A18}; outline: 0; }}
@@ -228,36 +362,39 @@ QPushButton, QToolButton {{
     background: {SURFACE2}; border: 1px solid {BORDER}; border-radius: 8px; padding: 7px 14px;
     color: {TEXT}; font-weight: 600; min-height: 20px;
 }}
-QPushButton:hover, QToolButton:hover {{ background: #222936; border-color: #354052; }}
-QPushButton:pressed, QToolButton:pressed {{ background: #11151b; }}
+QPushButton:hover, QToolButton:hover {{ background: {HOVER_BG}; border-color: {HOVER_BORDER}; }}
+QPushButton:pressed, QToolButton:pressed {{ background: {SUNKEN}; }}
 QPushButton:focus, QToolButton:focus {{ border: 1px solid {ACCENT}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {FAINT}; background: {SURFACE}; border-color: {BORDER}; }}
 QPushButton#primaryButton {{
     background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {ACCENT2}, stop:1 {ACCENT});
-    color: #04141f; border: none; font-weight: 700; padding: 8px 18px;
+    color: {ON_ACCENT}; border: none; font-weight: 700; padding: 8px 18px;
 }}
-QPushButton#primaryButton:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #5bb0ff, stop:1 #5be3f5); }}
+QPushButton#primaryButton:hover {{ background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 {_lighten(ACCENT2)}, stop:1 {_lighten(ACCENT)}); }}
 QPushButton#primaryButton:pressed {{ background: {ACCENT2}; }}
-QPushButton#dangerButton, QPushButton#dangerGhostButton {{ background: transparent; border: 1px solid rgba(247,118,142,0.35); color: {DANGER}; }}
-QPushButton#dangerButton:hover, QPushButton#dangerGhostButton:hover {{ background: rgba(247,118,142,0.14); }}
-QPushButton#successGhostButton {{ background: transparent; border: 1px solid rgba(52,211,153,0.35); color: {SUCCESS}; }}
-QPushButton#successGhostButton:hover {{ background: rgba(52,211,153,0.14); }}
+QPushButton#dangerButton, QPushButton#dangerGhostButton {{ background: transparent; border: 1px solid {_rgba(DANGER,'0.35')}; color: {DANGER}; }}
+QPushButton#dangerButton:hover, QPushButton#dangerGhostButton:hover {{ background: {_rgba(DANGER,'0.14')}; }}
+QPushButton#successGhostButton {{ background: transparent; border: 1px solid {_rgba(SUCCESS,'0.35')}; color: {SUCCESS}; }}
+QPushButton#successGhostButton:hover {{ background: {_rgba(SUCCESS,'0.14')}; }}
 QPushButton#removeOnlyButton {{ background: {SURFACE2}; }}
 QToolButton#toolAction {{ padding: 6px 10px; }}
-QPushButton#chip {{ background: transparent; border: 1px solid {BORDER}; border-radius: 14px; padding: 4px 12px; color: {MUTED}; font-weight: 600; min-height: 18px; }}
-QPushButton#chip:hover {{ color: {TEXT}; border-color: #354052; }}
+QPushButton#chip {{ background: transparent; border: 1px solid {BORDER}; border-radius: 14px; padding: 4px 6px; font-size: 12px; color: {MUTED}; font-weight: 600; min-height: 18px; }}
+QPushButton#chip:hover {{ color: {TEXT}; border-color: {HOVER_BORDER}; }}
 QPushButton#chip:checked {{ background: {A12}; border-color: {A45}; color: {ACCENT}; }}
-QPushButton[pill="on"] {{ background: rgba(247,118,142,0.12); border: 1px solid rgba(247,118,142,0.32); color: {DANGER}; border-radius: 14px; padding: 5px 14px; }}
-QPushButton[pill="off"] {{ background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.32); color: {SUCCESS}; border-radius: 14px; padding: 5px 14px; }}
+QPushButton[pill="on"] {{ background: {_rgba(DANGER,'0.12')}; border: 1px solid {_rgba(DANGER,'0.32')}; color: {DANGER}; border-radius: 14px; padding: 5px 14px; }}
+QPushButton[pill="off"] {{ background: {_rgba(SUCCESS,'0.12')}; border: 1px solid {_rgba(SUCCESS,'0.32')}; color: {SUCCESS}; border-radius: 14px; padding: 5px 14px; }}
 
 /* tables */
 QTableWidget, QTableView {{
     background: {SURFACE}; alternate-background-color: {SURFACE}; border: 1px solid {BORDER}; border-radius: 12px;
     gridline-color: transparent; outline: 0; selection-background-color: transparent;
 }}
-QTableWidget::item {{ padding: 4px 10px; border-bottom: 1px solid #1d232c; }}
+QTableWidget::item {{ padding: 4px 10px; border-bottom: 1px solid {ROW_LINE}; }}
 QTableWidget::item:selected {{ background: {A12}; color: {TEXT}; }}
-QTableWidget::item:hover {{ background: rgba(255,255,255,0.025); }}
+QTableWidget::item:hover {{ background: rgba({TINT},0.025); }}
+QTableWidget QPushButton {{ padding: 4px 10px; min-height: 18px; }}
+QPushButton#netRowAction {{ padding: 3px 6px; min-height: 18px; }}
+QPushButton#netHeaderBtn, QPushButton#successGhostButton, QPushButton#dangerGhostButton {{ padding: 4px 5px; font-size: 12px; }}
 QHeaderView {{ background: {SURFACE}; }}
 QHeaderView::section {{
     background: {SURFACE}; color: {MUTED}; border: none; border-bottom: 1px solid {BORDER};
@@ -268,8 +405,8 @@ QTableCornerButton::section {{ background: {SURFACE}; border: none; }}
 
 QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px; }}
 QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 2px; }}
-QScrollBar::handle {{ background: #2a3340; border-radius: 4px; min-height: 28px; min-width: 28px; }}
-QScrollBar::handle:hover {{ background: #384456; }}
+QScrollBar::handle {{ background: {SCROLL}; border-radius: 4px; min-height: 28px; min-width: 28px; }}
+QScrollBar::handle:hover {{ background: {SCROLL_HOVER}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
@@ -282,26 +419,26 @@ QGroupBox {{ border: 1px solid {BORDER}; border-radius: 10px; margin-top: 14px; 
 QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 6px; color: {MUTED}; }}
 QCheckBox {{ background: transparent; spacing: 10px; padding: 5px 2px; color: {TEXT}; }}
 QCheckBox:disabled {{ color: {FAINT}; }}
-QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid #3a4454; background: #11151b; }}
-QCheckBox::indicator:hover {{ border-color: #5b6a80; background: #161b23; }}
+QCheckBox::indicator {{ width: 18px; height: 18px; border-radius: 5px; border: 1px solid {IND_BORDER}; background: {SUNKEN}; }}
+QCheckBox::indicator:hover {{ border-color: {IND_HOVER_BORDER}; background: {IND_HOVER_BG}; }}
 QCheckBox::indicator:checked {{ background: {A}; border: 1px solid {ACCENT}; image: url({CHECK_ON}); }}
 QCheckBox::indicator:checked:hover {{ background: {A2}; }}
-QCheckBox::indicator:disabled {{ background: #12161c; border-color: #232a34; }}
-QCheckBox::indicator:checked:disabled {{ background: #12161c; border-color: #2a3440; image: url({CHECK_OFF}); }}
+QCheckBox::indicator:disabled {{ background: {IND_DIS_BG}; border-color: {IND_DIS_BORDER}; }}
+QCheckBox::indicator:checked:disabled {{ background: {IND_DIS_BG}; border-color: {IND_CHK_DIS_BORDER}; image: url({CHECK_OFF}); }}
 QCheckBox:focus {{ color: {TEXT}; }}
 QCheckBox::indicator:focus {{ border: 1px solid {ACCENT}; }}
 QRadioButton {{ spacing: 10px; padding: 5px 2px; }}
-QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 9px; border: 1px solid #3a4454; background: #11151b; }}
-QRadioButton::indicator:hover {{ border-color: #5b6a80; }}
-QRadioButton::indicator:checked {{ border: 1px solid {ACCENT}; background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 {ACCENT}, stop:0.45 {ACCENT}, stop:0.5 #11151b, stop:1 #11151b); }}
+QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 9px; border: 1px solid {IND_BORDER}; background: {SUNKEN}; }}
+QRadioButton::indicator:hover {{ border-color: {IND_HOVER_BORDER}; }}
+QRadioButton::indicator:checked {{ border: 1px solid {ACCENT}; background: qradialgradient(cx:0.5, cy:0.5, radius:0.5, fx:0.5, fy:0.5, stop:0 {ACCENT}, stop:0.45 {ACCENT}, stop:0.5 {SUNKEN}, stop:1 {SUNKEN}); }}
 #settingsNav {{ background: {SIDEBAR}; border: none; border-right: 1px solid {BORDER}; padding: 10px 8px; outline: 0; }}
 #settingsNav::item {{ padding: 8px 10px; border-radius: 8px; color: {MUTED}; }}
 #settingsNav::item:selected {{ background: {A12}; color: {ACCENT}; }}
-#settingsNav::item:hover:!selected {{ background: rgba(255,255,255,0.04); color: {TEXT}; }}
-#filterNote {{ background: rgba(245,185,85,0.08); border: 1px solid rgba(245,185,85,0.3); border-radius: 8px; color: {WARN}; }}
+#settingsNav::item:hover:!selected {{ background: rgba({TINT},0.04); color: {TEXT}; }}
+#filterNote {{ background: {_rgba(WARN,'0.08')}; border: 1px solid {_rgba(WARN,'0.3')}; border-radius: 8px; color: {WARN}; }}
 QDialog {{ background: {SURFACE}; }}
 QDialogButtonBox QPushButton {{ min-width: 96px; }}
-#deletePath {{ color: #cbd5e1; background: {BG}; border: 1px solid {BORDER}; border-radius: 7px; padding: 8px 10px; }}
+#deletePath {{ color: {LONG_TEXT}; background: {BG}; border: 1px solid {BORDER}; border-radius: 7px; padding: 8px 10px; }}
 #dialogTitle {{ font-size: 17px; font-weight: 700; }}
 #detailKey {{ color: {MUTED}; }}
 #detailVal {{ color: {TEXT}; }}
@@ -312,17 +449,17 @@ QLabel[tone="bad"] {{ color: {DANGER}; }}
 QLabel[tone="muted"] {{ color: {MUTED}; }}
 
 /* empty state */
-DropZone {{ background: transparent; border: 1.5px dashed #2c3542; border-radius: 14px; }}
+DropZone {{ background: transparent; border: 1.5px dashed {DASH}; border-radius: 14px; }}
 DropZone[dragging="true"] {{ background: {A07}; border: 1.5px dashed {ACCENT}; }}
 #emptyTitle {{ font-size: 16px; font-weight: 700; }}
 #emptyHint {{ color: {MUTED}; }}
 QToolButton#rowAction {{ padding: 0; border: none; background: transparent; border-radius: 6px; }}
-QToolButton#rowAction:hover {{ background: rgba(255,255,255,0.09); }}
+QToolButton#rowAction:hover {{ background: rgba({TINT},0.09); }}
 #dropOverlay {{ border: 2px dashed {ACCENT}; border-radius: 10px; background: {A08}; color: {ACCENT}; font-size: 15px; font-weight: 600; }}
 
 /* footer / summary */
 #footer {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
-#detailLong {{ background: {BG}; border: 1px solid {BORDER}; border-radius: 7px; padding: 4px 6px; color: #cbd5e1; }}
+#detailLong {{ background: {BG}; border: 1px solid {BORDER}; border-radius: 7px; padding: 4px 6px; color: {LONG_TEXT}; }}
 #summary {{ color: {MUTED}; }}
 #summary b {{ color: {TEXT}; }}
 
@@ -376,17 +513,48 @@ class NetworkCombiner(QWidget):
         self.history = deque(maxlen=60)
         self.phase = 0.0
         self.setMinimumHeight(210)
+        self.torrent_rate = 0.0
+        self.unattributed = 0.0
+        self.setAccessibleName("Network combiner")
 
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self._tick)
-        self.timer.start(40)         # ~25 FPS
+        self.timer.timeout.connect(self._tick)       # ~25 FPS, only while visible with traffic (see _sync_timer)
 
-    def update_metrics(self, adapters, total_rate):
-        """Update metrics from real backend state."""
+    def update_metrics(self, adapters, total_rate, torrent_rate=0.0, unattributed=0.0):
+        """Update metrics from real backend state.
+
+        total_rate is HTTP download throughput only; torrent_rate is reported separately and
+        unattributed is HTTP traffic no adapter report accounts for. An adapter rate of None
+        means "not measured" and is shown as a dash, never as 0."""
         self.adapters = list(adapters or [])
         self.total_rate = max(0.0, float(total_rate or 0.0))
+        self.torrent_rate = max(0.0, float(torrent_rate or 0.0))
+        self.unattributed = max(0.0, float(unattributed or 0.0))
         self.history.append(self.total_rate)
+        self._sync_timer()
+        self._sync_accessible()
         self.update()
+
+    def _sync_timer(self):
+        run = self.isVisible() and self.total_rate > 0 and not is_reduced_motion()
+        if run != self.timer.isActive():
+            self.timer.start(40) if run else self.timer.stop()
+
+    def showEvent(self, e):
+        super().showEvent(e); self._sync_timer()
+
+    def hideEvent(self, e):
+        super().hideEvent(e); self._sync_timer()
+
+    def _sync_accessible(self):
+        parts = [f"HTTP download throughput {self._fmt_rate(self.total_rate)}"]
+        for a in self.adapters:
+            r = a.get("rate")
+            parts.append(f"{a.get('name') or 'Adapter'}: " + ("not measured" if r is None else self._fmt_rate(r)))
+        if self.unattributed > 0:
+            parts.append(f"{self._fmt_rate(self.unattributed)} not attributed to an adapter")
+        parts.append(f"Torrent traffic {self._fmt_rate(self.torrent_rate)}, shown separately")
+        self.setAccessibleDescription(". ".join(parts))
 
     def _tick(self):
         if is_reduced_motion() or self.total_rate <= 0:
@@ -398,6 +566,8 @@ class NetworkCombiner(QWidget):
 
     @staticmethod
     def _fmt_rate(b_s):
+        if b_s is None:
+            return "—"
         if b_s <= 0:
             return "0 B/s"
         if b_s < 1000:
@@ -443,7 +613,7 @@ class NetworkCombiner(QWidget):
             sy = start_y + idx * path_y_spacing
             sx = 20.0
             rate = a.get("rate", 0.0)
-            active = rate > 0 and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING")
+            active = (rate or 0) > 0 and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING")
 
             # Curved path from adapter to combiner
             path = QPainterPath()
@@ -496,7 +666,7 @@ class NetworkCombiner(QWidget):
         f = p.font()
         f.setPointSize(10)
         p.setFont(f)
-        p.drawText(int(rx), int(center_y - 20), "TOTAL DOWNLOAD THROUGHPUT")
+        p.drawText(int(rx), int(center_y - 20), "HTTP DOWNLOAD THROUGHPUT")
 
         p.setPen(QPen(QColor(TEXT), 1))
         f = p.font()
@@ -504,6 +674,15 @@ class NetworkCombiner(QWidget):
         f.setBold(True)
         p.setFont(f)
         p.drawText(int(rx), int(center_y + 12), self._fmt_rate(self.total_rate))
+
+        # Honest breakdown: torrents are not part of the HTTP total; unattributed traffic is not
+        # assigned to any adapter.
+        f = p.font(); f.setPointSize(9); f.setBold(False); p.setFont(f)
+        p.setPen(QPen(muted_q, 1))
+        sub = f"Torrents: {self._fmt_rate(self.torrent_rate)} (not included)"
+        if self.unattributed > 0:
+            sub += f"  ·  {self._fmt_rate(self.unattributed)} not attributed to an adapter"
+        p.drawText(int(rx), int(center_y + 32), sub)
 
         # Live throughput sparkline chart on far right
         chart_x = w - 180

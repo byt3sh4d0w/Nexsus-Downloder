@@ -61,7 +61,7 @@ def _is_pad(fs, i):
 def meta_of(ti):
     """File list of a torrent_info. Hybrid torrents contain `.pad` filler files: they are hidden from users."""
     fs = ti.files()
-    files = [TorrentFile(i, fs.file_path(i), fs.file_size(i)) for i in range(fs.num_files()) if not _is_pad(fs, i)]
+    files = [TorrentFile(i, fs.file_path(i).replace("\\", "/"), fs.file_size(i)) for i in range(fs.num_files()) if not _is_pad(fs, i)]
     try: created = int(ti.creation_date() or 0)
     except Exception: created = 0
     return TorrentMeta(ti.name(), sum(f.size for f in files), ti.piece_length(), ti.num_pieces(), files, str(ti.info_hash()),
@@ -360,7 +360,7 @@ class TorrentManager:
         if not (h and h.is_valid() and h.status().has_metadata): return []
         ti = h.torrent_file(); prog = h.file_progress(); prios = h.get_file_priorities()
         ren = (self.meta.get(key) or {}).get("renames", {})
-        return [{"index": f.index, "path": ren.get(f.index, f.path), "size": f.size, "done": int(prog[f.index]), "priority": int(prios[f.index])}
+        return [{"index": f.index, "path": str(ren.get(f.index, f.path)).replace("\\", "/"), "size": f.size, "done": int(prog[f.index]), "priority": int(prios[f.index])}
                 for f in meta_of(ti).files]
 
     def details(self, key):

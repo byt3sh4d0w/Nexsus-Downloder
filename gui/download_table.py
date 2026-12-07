@@ -85,10 +85,10 @@ class DownloadDelegate(QStyledItemDelegate):
         sel = bool(opt.state & QStyle.StateFlag.State_Selected)
         hov = (row == self.t.hover_row)
         if sel:
-            p.fillRect(r, QColor(34, 211, 238, 30))
+            p.fillRect(r, theme.accent_alpha(30))
         elif hov:
-            p.fillRect(r, QColor(255, 255, 255, 9))
-        p.setPen(QColor("#1d232c")); p.drawLine(r.left(), r.bottom(), r.right(), r.bottom())
+            p.fillRect(r, theme.tint(9))
+        p.setPen(QColor(theme.ROW_LINE)); p.drawLine(r.left(), r.bottom(), r.right(), r.bottom())
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         status = self.t.status_at(row)
         pad = 10
@@ -160,7 +160,7 @@ class DownloadDelegate(QStyledItemDelegate):
         pct = int(round(float(idx.data(R_PCT) or 0)))
         p.drawText(QRect(r.left() + pad, y, r.width() - 2 * pad, fm.height()), Qt.AlignmentFlag.AlignVCenter, f"{pct}%")
         track = QRectF(r.left() + pad, y + fm.height() + 5, r.width() - 2 * pad, bar_h)
-        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor("#232a35")); p.drawRoundedRect(track, 3, 3)
+        p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(theme.TRACK)); p.drawRoundedRect(track, 3, 3)
         w = track.width() * max(0.0, min(100.0, shown)) / 100.0
         if w > 0.5:
             p.setBrush(color); p.drawRoundedRect(QRectF(track.left(), track.top(), max(w, 6), bar_h), 3, 3)
@@ -170,7 +170,7 @@ class DownloadDelegate(QStyledItemDelegate):
             hot = (self.t.hover_btn == (row, name))
             down = hot and self.t.pressed_btn == (row, name)
             if hot:
-                p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(34, 211, 238, 60 if down else 34)); p.drawRoundedRect(QRectF(rect), 8, 8)
+                p.setPen(Qt.PenStyle.NoPen); p.setBrush(theme.accent_alpha(60 if down else 34)); p.drawRoundedRect(QRectF(rect), 8, 8)
             icon("more", theme.ACCENT if hot else theme.MUTED).paint(p, rect.adjusted(6, 6, -6, -6))
 
 
@@ -231,13 +231,13 @@ class DownloadTable(QTableWidget):
         hf = QFont(self.horizontalHeader().font()); hf.setBold(True); head = QFontMetrics(hf)
         pill = QFont(self.font()); pill.setWeight(QFont.Weight.DemiBold); pill.setPixelSize(max(10, int(fm.height() * 0.86)))
         pad = 20
-        w = {c: fm.horizontalAdvance(t) + pad + 6 for c, t in self.SAMPLES.items()}
+        w = {c: fm.horizontalAdvance(t) + pad + 2 for c, t in self.SAMPLES.items()}
         w[C_STATUS] = max(QFontMetrics(pill).horizontalAdvance(theme.status_label("DOWNLOADING")) + 32, 0) + pad
-        w[C_PROG] = 9 * em + pad
-        w[C_ACT] = max(48, 5 * em + 10)
+        w[C_PROG] = 6 * em + 14
+        w[C_ACT] = max(38, 3 * em + 12)
         for c in w:                                                  # header text + sort arrow must fit too
             if c != C_ACT:
-                w[c] = max(w[c], head.horizontalAdvance(HEADERS[c]) + 38)
+                w[c] = max(w[c], head.horizontalAdvance(HEADERS[c]) + 20)
         return w
 
     def fit_columns(self):

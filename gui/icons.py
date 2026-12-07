@@ -116,12 +116,20 @@ _FILE_KINDS = {
 }
 
 
+def _for_palette(color):
+    """Dark-palette colours are used as-is; on Light they are darkened to >= 3:1 (graphics contrast)."""
+    from . import theme
+    if theme.palette_name() == "light":
+        return theme._fit_contrast(color, theme.SURFACE, 3.0)
+    return color
+
+
 def file_kind(name):
     ext = (name.rsplit(".", 1)[-1].lower() if "." in name else "")
     for kind, (color, exts) in _FILE_KINDS.items():
         if ext in exts:
-            return kind, color, ext
-    return "file", "#8b96a5", ext
+            return kind, _for_palette(color), ext
+    return "file", _for_palette("#8b96a5"), ext
 
 
 def paint_file_tile(painter, rect, name, font):

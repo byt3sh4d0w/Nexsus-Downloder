@@ -133,18 +133,28 @@ class CorruptDatabase(unittest.TestCase):
             path = Path(tmp) / "downloads.db"
             path.write_bytes(b"this is not a sqlite database" * 50)
             db = Database(path)
-            rid = db.add("http://x/y", "y", str(Path(tmp) / "y"), network_mode="COMBINED", network_ips="", connections=2)
-            self.assertEqual(db.get(rid)["name"], "y")
-            kept = [p for p in Path(tmp).iterdir() if ".corrupt-" in p.name]
-            self.assertEqual(len(kept), 1, "the damaged file is preserved, not deleted")
-            self.assertTrue(kept[0].read_bytes().startswith(b"this is not"))
+            try:
+                rid = db.add("http://x/y", "y", str(Path(tmp) / "y"), network_mode="COMBINED", network_ips="", connections=2)
+                self.assertEqual(db.get(rid)["name"], "y")
+                kept = [p for p in Path(tmp).iterdir() if ".corrupt-" in p.name]
+                self.assertEqual(len(kept), 1, "the damaged file is preserved, not deleted")
+                self.assertTrue(kept[0].read_bytes().startswith(b"this is not"))
+            finally:
+                db.close()
 
     def test_healthy_db_is_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "downloads.db"
-            Database(path).add("http://x/y", "y", "p", network_mode="COMBINED", network_ips="", connections=1)
+            db1 = Database(path)
+            try:
+                db1.add("http://x/y", "y", "p", network_mode="COMBINED", network_ips="", connections=1)
+            finally:
+                db1.close()
             again = Database(path)
-            self.assertEqual(len(list(Path(tmp).glob("*.corrupt-*"))), 0)
+            try:
+                self.assertEqual(len(list(Path(tmp).glob("*.corrupt-*"))), 0)
+            finally:
+                again.close()
 
 
 if __name__ == "__main__":
