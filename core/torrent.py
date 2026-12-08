@@ -509,6 +509,9 @@ class TorrentManager:
 
     def status(self, key):
         h = self.handles.get(key)
+        if h and h.is_valid() and (self.meta.get(key) or {}).get("awaiting_metadata"):
+            self._finalize_magnet_metadata(key, h)
+            h = self.handles.get(key)
         if not h or not h.is_valid():
             blocked = self._blocked_errors.get(key)
             return TorrentInfo(state="ERROR", error=blocked or "Torrent handle is no longer valid")

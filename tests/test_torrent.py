@@ -551,7 +551,7 @@ class EngineFeatureTests(unittest.TestCase):
         fl = {f["path"]: f for f in m2.files(k2)}
         self.assertEqual(fl["Pack/c.bin"]["priority"], 0, "selection restored"); self.assertTrue(1_100_000 <= st.total <= 1_100_000 + 2 * 32768)
         m2.resume(k2); self.seeder.unlimit(); self.seeder.peer(m2.handles[k2])
-        self.assertTrue(wait_for(lambda: m2.status(k2).state == "SEEDING", 30))
+        self.assertTrue(wait_for(lambda: m2.status(k2).state == "SEEDING" and m2.status(k2).progress == 100.0, 30))
         self.assertEqual(sha_of(Path(self.dl) / "Pack/renamed.bin"), self.sha["Pack/b.bin"], "rename survived the restart")
         self.assertFalse((Path(self.dl) / "Pack/c.bin").exists())
         m2.session.pause(); m2.session = None
@@ -577,7 +577,7 @@ class EngineFeatureTests(unittest.TestCase):
         self.assertEqual((d["meta"].total, len(d["meta"].files), d["selected"]), (1_500_000, 3, 3))
         self.assertEqual(d["meta"].piece_length, 32768); self.assertEqual(d["info"].state, "PAUSED"); self.assertEqual(d["info"].eta, -1)
         self.m.resume(key); self.seeder.peer(h)
-        self.assertTrue(wait_for(lambda: self.m.details(key)["peer_list"] and self.m.details(key)["info"].download_rate > 0, 20))
+        self.assertTrue(wait_for(lambda: self.m.details(key)["peer_list"] and self.m.details(key)["info"].download_rate > 0 and self.m.details(key)["pieces_have"] > 0, 20))
         d = self.m.details(key)
         self.assertIn("127.0.0.1", d["peer_list"][0]["addr"]); self.assertGreater(d["info"].eta, 0)
         self.assertGreater(d["pieces_have"], 0); self.assertGreaterEqual(d["connections"], 1)
