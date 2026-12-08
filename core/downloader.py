@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import shutil
@@ -155,10 +156,12 @@ class Downloader:
     def __init__(self, url, path, connections=8, network_monitor=None,
                  speed_limit_bps=0, bind_ip="", network_ips=None,
                  read_timeout=60.0, max_retries=3, network_provider=None,
-                 destination_policy=None):
+                 destination_policy=None, zero_merge=True, expected_sha256=""):
         self.url = str(url).strip()
         self.path = str(path)
         self.destination_policy = destination_policy or DestinationPolicy()
+        self.zero_merge = bool(zero_merge)
+        self.expected_sha256 = str(expected_sha256 or "").strip().lower()
         self.connections = max(1, min(int(connections), 32))
         self.monitor = network_monitor
         self.read_timeout = max(5.0, float(read_timeout))
@@ -563,6 +566,10 @@ class Downloader:
                 if self._stop.is_set():
                     return
                 self._clear_partdir(self.path + ".parts")
+                self._remove_quiet(self.path + ".partmap")
+                self._remove_quiet(self.path + ".partmap.tmp")
+                if self.zero_merge:
+                    self._remove_quiet(self.path + ".part")
                 self.info.network_mode = "AUTO"
                 self.info.range_supported = False
                 self.info.done = 0
@@ -571,11 +578,10 @@ class Downloader:
                 self._single(final_url)
 
     def _existing_file_is_verified(self):
-        """A file already at the destination counts as this download only when the server's Content-MD5
-        proves it. A matching size alone never does: the file may be anything. Otherwise the normal
-        download runs and replaces it atomically once the new content is complete and verified."""
-        if not (self.info.total > 0 and self.info.content_md5 and os.path.isfile(self.path)
-                and os.path.getsize(self.path) == self.info.total):
+        """A file already at the destination counts as this download only when a cryptographic
+        hash (expected_sha256 or server Content-MD5) proves it. Matching size alone never does."""
+        if not (self.info.total > 0 and (self.expected_sha256 or self.info.content_md5)
+                and os.path.isfile(self.path) and os.path.getsize(self.path) == self.info.total):
             return False
         try:
             self._check_integrity(self.path)
@@ -595,16 +601,39 @@ class Downloader:
         except OSError:
             pass
 
+    @staticmethod
+    def _is_link(p):
+        """True for symlinks and (on Windows) junctions."""
+        try:
+            if os.path.islink(p):
+                return True
+            isj = getattr(os.path, "isjunction", None)
+            return bool(isj and isj(p))
+        except OSError:
+            return False
+
+    @classmethod
+    def _assert_not_link(cls, p):
+        if cls._is_link(p):
+            raise _NonRetryableError(f"Refusing to write through symlink or junction: {p}")
+
+    def _use_legacy_merge(self):
+        return (not self.zero_merge) or os.path.isdir(self.path + ".parts")
+
     def _check_disk_space(self, total, multi=False):
-        """Priority 5.17 — fail clearly, before writing anything, instead of
-        letting the disk fill mid-transfer. Multi-connection mode keeps every part until the merged file is
-        complete, so it needs the remaining download plus a full-size merge copy."""
+        """Fail clearly before writing if free space is insufficient.
+        Zero-merge mode only needs 1x remaining size; legacy .parts + .merge needs 2x."""
         if total <= 0:
             return
         if multi:
-            partdir = self.path + ".parts"
-            have = sum(os.path.getsize(os.path.join(partdir, n)) for n in os.listdir(partdir)) if os.path.isdir(partdir) else 0
-            total = total + max(0, total - have)
+            if self._use_legacy_merge():
+                partdir = self.path + ".parts"
+                have = sum(os.path.getsize(os.path.join(partdir, n)) for n in os.listdir(partdir)) if os.path.isdir(partdir) else 0
+                total = total + max(0, total - have)
+            else:
+                stage = self.path + ".part"
+                have = min(total, self._part_size(stage)) if os.path.isfile(stage) else 0
+                total = max(0, total - have)
         try:
             target_dir = os.path.dirname(os.path.abspath(self.path)) or "."
             free = shutil.disk_usage(target_dir).free
@@ -616,22 +645,26 @@ class Downloader:
             )
 
     def _check_integrity(self, path):
-        """Priority 4.12 — verify Content-MD5 when the server provided one.
-        Servers that don't provide it are unaffected (compatibility preserved);
-        this never claims a file is verified beyond the byte-count check unless
-        an actual hash was available to check against."""
-        if not self.info.content_md5:
+        """Verify expected SHA-256 (if supplied) and server Content-MD5 (if supplied) in one pass."""
+        if not self.expected_sha256 and not self.info.content_md5:
             return
-        h = hashlib.md5()
+        h_sha = hashlib.sha256() if self.expected_sha256 else None
+        h_md5 = hashlib.md5() if self.info.content_md5 else None
         with open(path, "rb") as f:
             while True:
                 chunk = f.read(1024 * 1024)
                 if not chunk:
                     break
-                h.update(chunk)
-        digest = base64.b64encode(h.digest()).decode()
-        if digest != self.info.content_md5:
-            raise RuntimeError("Downloaded content failed integrity verification (Content-MD5 mismatch).")
+                if h_sha is not None:
+                    h_sha.update(chunk)
+                if h_md5 is not None:
+                    h_md5.update(chunk)
+        if h_sha is not None and h_sha.hexdigest().lower() != self.expected_sha256:
+            raise RuntimeError("Downloaded content failed integrity verification (SHA-256 mismatch).")
+        if h_md5 is not None:
+            digest = base64.b64encode(h_md5.digest()).decode()
+            if digest != self.info.content_md5:
+                raise RuntimeError("Downloaded content failed integrity verification (Content-MD5 mismatch).")
 
     def _single(self, url):
         part = self.path + ".part"
@@ -746,8 +779,8 @@ class Downloader:
                 finally:
                     self._untrack(r)
 
-    MIN_CHUNK, MAX_CHUNK, CHUNKS_PER_CONNECTION = 512 * 1024, 16 * 1024 * 1024, 8
-    ADAPTER_REFRESH = 2.0          # s between looks at the adapter list (newly connected / vanished adapters)
+    MIN_CHUNK, MAX_CHUNK, CHUNKS_PER_CONNECTION = 384 * 1024, 16 * 1024 * 1024, 12
+    ADAPTER_REFRESH = 0.5          # s between looks at the adapter list (newly connected / vanished adapters)
     MAX_WORKERS = 32
 
     @classmethod
@@ -761,7 +794,267 @@ class Downloader:
     def _validator(self):
         return self._etag if self._etag and not self._etag.startswith("W/") else self._last_modified
 
+    def _multi_zeromerge(self, url, total):
+        """Positional-write multi-connection engine: writes ranges directly into one pre-sized
+        staging file (`<path>.part`) with crash-safe `<path>.partmap` resume metadata and
+        atomic `os.replace()` publication (zero final copy)."""
+        stage = self.path + ".part"
+        map_path = self.path + ".partmap"
+        map_tmp = map_path + ".tmp"
+        for p in (self.path, stage, map_path, map_tmp):
+            self._assert_not_link(p)
+
+        chunk_size, ranges = self.plan_ranges(total, self.connections)
+        validator = self._validator()
+        part_sizes = None
+        if os.path.isfile(stage) and self._part_size(stage) == total and os.path.isfile(map_path):
+            try:
+                with open(map_path, "r", encoding="utf-8") as mf:
+                    meta = json.load(mf)
+                if (
+                    meta.get("version") == 1
+                    and meta.get("total") == total
+                    and meta.get("validator") == validator
+                    and meta.get("chunk") == chunk_size
+                    and len(meta.get("progress", [])) == len(ranges)
+                ):
+                    part_sizes = {
+                        idx: min(max(0, int(p)), b - a + 1)
+                        for (idx, a, b), p in zip(ranges, meta["progress"])
+                    }
+            except (OSError, ValueError, TypeError):
+                part_sizes = None
+
+        if part_sizes is None:
+            self._remove_quiet(map_path)
+            self._remove_quiet(map_tmp)
+            with open(stage, "wb") as sf:
+                sf.truncate(total)
+            part_sizes = {idx: 0 for idx, _, _ in ranges}
+
+        map_lock = threading.Lock()
+        last_save = [time.monotonic()]
+
+        def save_map(force=False):
+            now = time.monotonic()
+            with map_lock:
+                if not force and now - last_save[0] < 0.5:
+                    return
+                last_save[0] = now
+                payload = {
+                    "version": 1,
+                    "total": total,
+                    "validator": validator,
+                    "chunk": chunk_size,
+                    "progress": [part_sizes[idx] for idx, _, _ in ranges],
+                }
+                with open(map_tmp, "w", encoding="utf-8") as mf:
+                    json.dump(payload, mf, separators=(",", ":"))
+                os.replace(map_tmp, map_path)
+
+        save_map(force=True)
+        pending = [(idx, a, b) for idx, a, b in ranges if part_sizes[idx] < (b - a + 1)]
+        self.info.done = min(total, sum(part_sizes.values()))
+        self._reset_speed_meter(self.info.done)
+
+        def publish_stage():
+            if self._part_size(stage) != total:
+                raise RuntimeError("Staged file size does not match the expected download size.")
+            try:
+                self._check_integrity(stage)
+            except Exception:
+                self._remove_quiet(stage)
+                self._remove_quiet(map_path)
+                self._remove_quiet(map_tmp)
+                raise
+            self._assert_not_link(self.path)
+            os.replace(stage, self.path)
+            self._remove_quiet(map_path)
+            self._remove_quiet(map_tmp)
+            self.info.done = total
+            self.info.speed = 0.0
+            self.info.status = "COMPLETED"
+            self._emit(force=True)
+
+        if not pending:
+            publish_stage()
+            return
+
+        sched = self._sched = RangeScheduler(pending, total - self.info.done)
+        state_lock = threading.Lock()
+        errors, abort, all_done = [], threading.Event(), threading.Event()
+        threads, started, active_workers = [], {}, [0]
+        use_pwrite = hasattr(os, "pwrite")
+
+        def fatal(exc):
+            with state_lock:
+                errors.append(exc)
+            abort.set()
+
+        def fetch(client, fd, fh, ip, idx):
+            _, a, b = ranges[idx]
+            max_len = b - a + 1
+            local = part_sizes[idx]
+            if local >= max_len:
+                return True
+            headers = {"Range": f"bytes={a + local}-{b}"}
+            if validator:
+                headers["If-Range"] = validator
+            with client.stream("GET", url, headers=headers) as r:
+                self._track(r)
+                try:
+                    if r.status_code != 416:
+                        r.raise_for_status()
+                    _check_206(r, a + local, b, total)
+                    etag = r.headers.get("etag")
+                    if self._etag and etag and etag != self._etag:
+                        raise _RemoteChanged("the remote file changed during the download (ETag differs)")
+                    eff_ip = self._effective_bind_ip(url, ip)
+                    if eff_ip:
+                        got = (r.extensions.get("network_stream").get_extra_info("client_addr") or ("",))[0]
+                        if got != eff_ip:
+                            raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
+                    written = local
+                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024
+                    try:
+                        for data in r.iter_bytes(chunk_sz):
+                            if abort.is_set() or not self._wait_if_paused():
+                                return False
+                            if written + len(data) > max_len:
+                                raise _RangeViolation("server sent more bytes than the requested range")
+                            self._rate_wait(len(data))
+                            pos = a + written
+                            self._write_range_at(fd, fh, use_pwrite, pos, data)
+                            written += len(data)
+                            part_sizes[idx] = written
+                            with state_lock:
+                                self.info.done = min(total, self.info.done + len(data))
+                            sched.on_bytes(ip, len(data))
+                            if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
+                                return _PREEMPT
+                            self._update_speed(self.info.done)
+                    except OSError as exc:
+                        raise _NonRetryableError(f"Could not write the download to disk: {exc}") from exc
+                finally:
+                    self._untrack(r)
+            if written != max_len:
+                raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {max_len} bytes.")
+            return True
+
+        def worker(ip):
+            client = None
+            fh = None
+            fd = None
+            try:
+                try:
+                    if use_pwrite:
+                        fd = os.open(stage, os.O_RDWR)
+                    else:
+                        fh = open(stage, "r+b", buffering=0)
+                except OSError as exc:
+                    fatal(_NonRetryableError(f"Could not write the download to disk: {exc}"))
+                    return
+                while not self._stop.is_set() and not abort.is_set():
+                    idx = sched.claim(ip)
+                    if idx is DONE:
+                        return
+                    if idx is WAIT:
+                        self._stop.wait(0.05)
+                        continue
+                    try:
+                        client = client or self._client(ip)
+                        ok = fetch(client, fd, fh, ip, idx)
+                    except (_RangeViolation, _NonRetryableError) as exc:
+                        sched.release(idx, ip); fatal(exc); return
+                    except Exception as exc:
+                        if self._stop.is_set() or abort.is_set():
+                            sched.release(idx, ip); return
+                        try: client.close()
+                        except Exception: pass
+                        client = None
+                        delay, give_up = sched.fail(idx, ip, exc)
+                        if give_up:
+                            fatal(exc); return
+                        self._stop.wait(delay)
+                        continue
+                    if ok is _PREEMPT:
+                        sched.release(idx, ip); sched.bar(ip, PREEMPT_COOLDOWN)
+                        save_map()
+                        self._stop.wait(0.2)
+                        continue
+                    if not ok:
+                        sched.release(idx, ip); return
+                    sched.complete(idx, ip); self._record_network_use(ip)
+                    save_map()
+            finally:
+                if fh is not None:
+                    try: fh.close()
+                    except Exception: pass
+                if fd is not None:
+                    try: os.close(fd)
+                    except Exception: pass
+                if client is not None:
+                    try: client.close()
+                    except Exception: pass
+                with state_lock:
+                    active_workers[0] -= 1
+                    if active_workers[0] <= 0:
+                        all_done.set()
+
+        def spawn(ip, n):
+            sched.add_adapter(ip)
+            for _ in range(n):
+                if len(threads) >= self.MAX_WORKERS and threads:
+                    return
+                with state_lock:
+                    active_workers[0] += 1
+                    all_done.clear()
+                t = threading.Thread(target=worker, args=(ip,), name=f"NexusRange-{len(threads)}", daemon=True)
+                threads.append(t); started[ip] = started.get(ip, 0) + 1; t.start()
+
+        def balance():
+            ips = self._valid_network_ips() or ([None] if not self.network_ips else [])
+            fresh = [ip for ip in ips if ip not in started]
+            if not fresh:
+                return
+            per = max(1, -(-self.connections // (len(started) + len(fresh))))
+            for ip in fresh:
+                spawn(ip, per)
+            n_ips = [ip for ip in started if ip]
+            self.info.network_mode = "COMBINED" if len(n_ips) > 1 else ("SINGLE-NETWORK" if n_ips else "AUTO")
+            with self._lock:
+                self._network_plan = {(ip or "AUTO"): n for ip, n in started.items()}
+
+        balance()
+        if not threads:
+            raise RuntimeError("None of the selected network adapters is online.")
+        next_look = time.monotonic() + self.ADAPTER_REFRESH
+        while not all_done.wait(0.1):
+            if time.monotonic() >= next_look and not abort.is_set():
+                next_look = time.monotonic() + self.ADAPTER_REFRESH
+                try: balance()
+                except Exception: pass
+        for t in threads:
+            t.join()
+
+        if self._stop.is_set():
+            save_map(force=True)
+            return
+        if errors:
+            save_map(force=True)
+            for e in errors:
+                if isinstance(e, _RangeViolation):
+                    raise e
+            raise errors[0] if isinstance(errors[0], _NonRetryableError) else RuntimeError(str(errors[0]))
+        if self.info.done < total:
+            save_map(force=True)
+            raise RuntimeError("Download did not finish all byte ranges.")
+        publish_stage()
+
     def _multi(self, url, total):
+        if not self._use_legacy_merge():
+            self._multi_zeromerge(url, total)
+            return
         partdir = self.path + ".parts"
         os.makedirs(partdir, exist_ok=True)
         chunk_size, ranges = self.plan_ranges(total, self.connections)
@@ -801,8 +1094,8 @@ class Downloader:
 
         sched = self._sched = RangeScheduler(pending, total - self.info.done)
         state_lock = threading.Lock()
-        errors, abort = [], threading.Event()
-        threads, started = [], {}
+        errors, abort, all_done = [], threading.Event(), threading.Event()
+        threads, started, active_workers = [], {}, [0]
 
         def fatal(exc):
             with state_lock:
@@ -905,12 +1198,19 @@ class Downloader:
                 if client is not None:
                     try: client.close()
                     except Exception: pass
+                with state_lock:
+                    active_workers[0] -= 1
+                    if active_workers[0] <= 0:
+                        all_done.set()
 
         def spawn(ip, n):
             sched.add_adapter(ip)
             for _ in range(n):
                 if len(threads) >= self.MAX_WORKERS and threads:
                     return
+                with state_lock:
+                    active_workers[0] += 1
+                    all_done.clear()
                 t = threading.Thread(target=worker, args=(ip,), name=f"NexusRange-{len(threads)}", daemon=True)
                 threads.append(t); started[ip] = started.get(ip, 0) + 1; t.start()
 
@@ -932,8 +1232,7 @@ class Downloader:
         if not threads:
             raise RuntimeError("None of the selected network adapters is online.")
         next_look = time.monotonic() + self.ADAPTER_REFRESH
-        while any(t.is_alive() for t in threads):
-            time.sleep(0.1)
+        while not all_done.wait(0.1):
             if time.monotonic() >= next_look and not abort.is_set():
                 next_look = time.monotonic() + self.ADAPTER_REFRESH
                 try: balance()
@@ -1028,6 +1327,21 @@ class Downloader:
         self.info.status = "COMPLETED"
         self._emit(force=True)
         return True
+
+    @staticmethod
+    def _write_range_at(fd, fh, use_pwrite, pos, data):
+        """Write `data` at byte offset `pos` via POSIX pwrite or per-worker seeked handle."""
+        if use_pwrite:
+            view = memoryview(data)
+            off = 0
+            while off < len(view):
+                n = os.pwrite(fd, view[off:], pos + off)
+                if n <= 0:
+                    raise OSError("short pwrite")
+                off += n
+            return
+        fh.seek(pos)
+        fh.write(data)
 
     @staticmethod
     def _part_size(p):

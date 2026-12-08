@@ -20,8 +20,9 @@ def quiet(sim):
     return sim
 
 
-def run(sim, preexisting=None, conns=4, ips=None):
+def run(sim, preexisting=None, conns=4, ips=None, zero_merge=True):
     j, out = make_downloader(D, sim, ips or [IPS[0]], conns)
+    j.zero_merge = zero_merge
     if preexisting is not None:
         Path(out).write_bytes(preexisting)
     j.start(); j.wait(60)
@@ -68,10 +69,23 @@ class DiskSpace(unittest.TestCase):
         sim = quiet(Sim(size=4_000_000))
         try:
             with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 6_000_000)):
-                j, out = run(sim, conns=4)
+                j, out = run(sim, conns=4, zero_merge=False)
             self.assertEqual(j.info.status, "ERROR")
             self.assertIn("disk space", j.info.error.lower())
             self.assertEqual(sim.range_requests, 0, "refused before downloading anything")
+        finally:
+            sim.close()
+
+    def test_zero_merge_only_needs_single_file_size(self):
+        sim = quiet(Sim(size=4_000_000))
+        try:
+            with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 6_000_000)):
+                j, out = run(sim, conns=4, zero_merge=True)
+            self.assertEqual(j.info.status, "COMPLETED")
+            with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 3_500_000)):
+                j2, _ = run(sim, conns=4, zero_merge=True)
+            self.assertEqual(j2.info.status, "ERROR")
+            self.assertIn("disk space", j2.info.error.lower())
         finally:
             sim.close()
 

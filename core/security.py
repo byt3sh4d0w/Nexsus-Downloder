@@ -265,8 +265,10 @@ def build_safe_http_client(
     pol = policy or DestinationPolicy()
     ssl_ctx = get_shared_ssl_context()
     transport = httpx.HTTPTransport(verify=ssl_ctx, local_address=bind_ip or None, retries=0)
-    if hasattr(transport, "_pool") and hasattr(transport._pool, "_network_backend"):
-        transport._pool._network_backend = SafeNetworkBackend(policy=pol, bind_ip=bind_ip or None)
+    pool = getattr(transport, "_pool", None)
+    if pool is None or not hasattr(pool, "_network_backend"):
+        raise RuntimeError("Incompatible httpx/httpcore transport: cannot enforce SafeNetworkBackend")
+    pool._network_backend = SafeNetworkBackend(policy=pol, bind_ip=bind_ip or None)
 
     hooks = []
     if start_url and not allow_downgrade:

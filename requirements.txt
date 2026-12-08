@@ -1,8 +1,9 @@
 # Core GUI framework
 PySide6>=6.5
 
-# HTTP client (multi-connection downloads, redirects, TLS verification)
-httpx>=0.25
+# HTTP client and underlying connection pool / network backend (core/security.py)
+httpx>=0.25,<1.0
+httpcore>=1.0,<2.0
 
 # Network adapter enumeration / traffic stats (core/network_monitor.py)
 psutil>=5.9

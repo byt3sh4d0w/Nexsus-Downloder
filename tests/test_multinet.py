@@ -280,7 +280,7 @@ class Reliability(Base):
         s = self.sim(6 * MB); j, out = make_downloader(D, s, [A, B], max_retries=3)
         real = open
         def bad(path, mode="r", *a, **k):
-            if str(path).endswith(".part") and "a" in mode: raise OSError(28, "No space left on device")
+            if str(path).endswith(".part") and ("a" in mode or "r+" in mode): raise OSError(28, "No space left on device")
             return real(path, mode, *a, **k)
         with mock.patch.object(D, "open", bad, create=True):
             t = time.perf_counter(); j.start(); j.wait(30)

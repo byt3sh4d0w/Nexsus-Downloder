@@ -115,10 +115,11 @@ def _rmdir_link(d, res):
 
 
 def remove_temp_files(path):
-    """Delete .part, .merge and the .parts directory belonging to `path`."""
+    """Delete .part, .partmap, .merge and the .parts directory belonging to `path`."""
     res = CleanupResult()
     part, merge, parts = temp_names(path)
-    for f in (part, merge):
+    p = str(path)
+    for f in (part, merge, p + ".partmap", p + ".partmap.tmp"):
         if os.path.lexists(f):
             if os.path.isdir(f) and not _is_link(f):
                 res.skipped.append((f, "is a directory; not a Nexus temp file"))

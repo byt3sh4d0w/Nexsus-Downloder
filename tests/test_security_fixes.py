@@ -134,6 +134,29 @@ class Cycle3SecurityTests(unittest.TestCase):
                 validate_torrent_rel_path(bad)
         self.assertEqual(validate_torrent_rel_path("Pack\\sub\\日本語.bin"), "Pack/sub/日本語.bin")
 
+    def test_build_safe_http_client_refuses_silent_backend_bypass(self):
+        from unittest import mock
+        import core.security as S
+        class DummyTransport:
+            pass
+        with mock.patch.object(S.httpx, "HTTPTransport", return_value=DummyTransport()):
+            with self.assertRaises(RuntimeError):
+                S.build_safe_http_client()
+
+    def test_downloader_expected_sha256_enforced(self):
+        import hashlib, os, tempfile
+        from core.downloader import Downloader
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "sample.bin")
+            with open(p, "wb") as f:
+                f.write(b"nexus-payload")
+            good = hashlib.sha256(b"nexus-payload").hexdigest()
+            d_ok = Downloader("https://example.com/a", p, expected_sha256=good)
+            d_ok._check_integrity(p)
+            d_bad = Downloader("https://example.com/a", p, expected_sha256="0" * 64)
+            with self.assertRaises(RuntimeError):
+                d_bad._check_integrity(p)
+
 
 if __name__ == "__main__":
     unittest.main()

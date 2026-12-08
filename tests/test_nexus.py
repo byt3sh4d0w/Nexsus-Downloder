@@ -122,13 +122,13 @@ class DownloaderTests(unittest.TestCase):
 
     def test06_multi_resume_same_layout(self):
         reset(throttle=0.05)
-        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        j = Downloader(self.srv.url(), self.path, connections=3, zero_merge=False); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
         self.assertFalse(j.is_alive())
         parts = os.path.join(self.path + ".parts")
         before = {f: os.path.getsize(os.path.join(parts, f)) for f in os.listdir(parts) if f.endswith(".part")}
         self.assertTrue(sum(before.values()) > 0)
         reset()
-        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        j2 = Downloader(self.srv.url(), self.path, connections=3, zero_merge=False)
         j2.start(); time.sleep(0.01)
         # parts must have been KEPT (not wiped) when the layout is unchanged
         self.assertEqual(run_job(j2), "COMPLETED")
@@ -138,17 +138,60 @@ class DownloaderTests(unittest.TestCase):
         # resumed requests must continue AFTER the bytes already on disk
         self.assertTrue(any(int(r[6:].split("-")[0]) > 0 for r in MODE["log"] if r))
 
+    def test06b_zeromerge_resume_same_layout(self):
+        import json
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        self.assertFalse(j.is_alive())
+        self.assertTrue(os.path.isfile(self.path + ".part"))
+        self.assertTrue(os.path.isfile(self.path + ".partmap"))
+        with open(self.path + ".partmap", "r", encoding="utf-8") as mf:
+            meta = json.load(mf)
+        self.assertGreater(sum(meta["progress"]), 0)
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+        self.assertFalse(os.path.exists(self.path + ".part"))
+        self.assertFalse(os.path.exists(self.path + ".partmap"))
+        self.assertTrue(any(int(r[6:].split("-")[0]) > 0 for r in MODE["log"] if r))
+
     def test07_multi_resume_changed_connections(self):
         reset(throttle=0.05)
-        j = Downloader(self.srv.url(), self.path, connections=2); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        j = Downloader(self.srv.url(), self.path, connections=2, zero_merge=False); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
         parts = self.path + ".parts"
         self.assertTrue(os.path.isdir(parts))
         old_layout = open(os.path.join(parts, "layout.txt")).read()
         reset()
-        j2 = Downloader(self.srv.url(), self.path, connections=5)
+        j2 = Downloader(self.srv.url(), self.path, connections=5, zero_merge=False)
         self.assertEqual(run_job(j2), "COMPLETED")
         self.assertEqual(sha(self.path), BLOB_SHA)          # hash proves no stale parts were merged
         self.assertNotEqual(old_layout, "v2:%d:5:%d" % (len(BLOB), -(-len(BLOB) // 5)))
+
+    def test07b_zeromerge_resume_changed_connections(self):
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=2); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        self.assertTrue(os.path.isfile(self.path + ".partmap"))
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=5)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+        self.assertFalse(os.path.exists(self.path + ".partmap"))
+
+    def test07c_zeromerge_symlink_refused(self):
+        tgt = os.path.join(os.path.dirname(self.path), "victim.txt")
+        with open(tgt, "wb") as f:
+            f.write(b"keep")
+        try:
+            os.symlink(tgt, self.path + ".part")
+        except OSError:
+            self.skipTest("symlink creation requires privileges on this host")
+        reset()
+        j = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j), "ERROR")
+        self.assertIn("symlink", j.info.error.lower())
+        with open(tgt, "rb") as f:
+            self.assertEqual(f.read(), b"keep")
 
     def test08_single_failover_after_partial(self):
         reset(cut_first=2 * 1024 * 1024)

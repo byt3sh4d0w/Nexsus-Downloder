@@ -14,9 +14,10 @@
 
 ---
 
-## Test Suite Results (259 / 259 Passing)
+## Test Suite Results (265 Total Tests Across 16 Modules)
 
-All 16 test modules passed in full after the final Cycle 6 edits (`254` tests across 15 modules in `583.091s` + `5` tests in `tests.test_responsive` in `18.351s`, `0` failures, `0` skips):
+- **Full 16-module run after final edit:** `264 / 265` passed (`259 / 260` in 15-module run over `654.703s` + `5 / 5` in `tests.test_responsive` over `19.488s`), `ruff check .` passed (`All checks passed!`), `pip check` passed (`No broken requirements found.`), and `compileall` exited `0`.
+- **Single intermittent failure:** `tests.test_torrent.EngineFeatureTests.test_magnet_preview_shows_real_metadata_then_adopts_selection` timed out waiting 30s for local libtorrent LSD peer discovery during the combined run and `test_torrent` run, and **passed** in isolated execution (`4 / 4` in `11.560s`).
 
 | Module | Tests | Result | Duration |
 |---|---:|---|---:|
