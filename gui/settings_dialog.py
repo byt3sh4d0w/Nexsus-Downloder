@@ -160,6 +160,8 @@ class SettingsDialog(QDialog):
         w, v = self._section("Network")
         self.multi_network = self._check(v, "Combine all enabled online adapters for HTTP/HTTPS downloads", "multi_network",
                                          "New and resumed downloads. Byte-range connections are spread across adapters; this is not OS-level bonding.")
+        self.allow_lan = self._check(v, "Allow downloads from private / LAN IP addresses", "allow_lan_downloads",
+                                     "Keep off unless downloading from a trusted local server. Link-local and cloud metadata addresses stay blocked.")
         self.net_interval = self._spin(1, 15, "network_interval", " s")
         self._field(v, "Adapter check interval", self.net_interval, "Global. How often adapters and internet access are re-tested.")
         v.addWidget(QLabel("Adapters used for downloads"))
@@ -250,7 +252,7 @@ class SettingsDialog(QDialog):
             "confirm_delete": self.confirm_delete.isChecked(), "accept_url_drop": self.accept_drop.isChecked(),
             "connections": conns, "simultaneous_files": simul, "max_speed_kbps": self.max_speed.value(),
             "read_timeout": self.read_timeout.value(), "max_retries": self.max_retries.value(),
-            "multi_network": self.multi_network.isChecked(), "network_interval": self.net_interval.value(),
+            "multi_network": self.multi_network.isChecked(), "allow_lan_downloads": self.allow_lan.isChecked(), "network_interval": self.net_interval.value(),
             "torrent_dir": torrent_dir, "torrent_port": self.torrent_port.value(),
             "torrent_down_kbps": self.torrent_down.value(), "torrent_up_kbps": self.torrent_up.value(),
             "torrent_auto_resume": self.torrent_auto.isChecked(), "defender_scan": self.defender.isChecked(),

@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QMessageBox, QWidget
 from . import theme
 from .icons import icon
-from core.security import validate_download_url, safe_filename, refuse_https_downgrade
+from core.security import DestinationPolicy, build_safe_http_client, safe_filename, validate_download_url
 from core.network_monitor import is_combinable
 
 
@@ -257,15 +257,24 @@ class NewDownloadDialog(QDialog):
         try:
             import httpx
 
+            parent = self.parentWidget()
+            allow_lan = bool(getattr(parent, "settings", {}).get("allow_lan_downloads", False))
+            policy = DestinationPolicy(allow_private=allow_lan)
+            ok, _ = validate_download_url(url, policy=policy)
+            if not ok:
+                return ""
+
             headers = {"User-Agent": f"NexusDownloader/{APP_VERSION}"}
 
-            with httpx.Client(
+            with build_safe_http_client(
+                policy=policy,
                 follow_redirects=True,
                 max_redirects=10,
                 timeout=httpx.Timeout(8.0, connect=5.0),
-                verify=True,
                 headers=headers,
-                event_hooks={"request": [refuse_https_downgrade(url)]},     # a failed probe just falls back to the URL's own file name
+                allow_downgrade=False,
+                start_url=url,
+                trust_env=False,
             ) as client:
 
                 # HEAD is cheap and normally contains Content-Disposition.

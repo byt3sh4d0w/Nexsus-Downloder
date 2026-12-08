@@ -4,7 +4,6 @@ import ipaddress
 import os
 import re
 import shutil
-import ssl
 import time
 import threading
 from dataclasses import dataclass, field
@@ -14,28 +13,18 @@ from urllib.parse import urlparse
 import httpx
 
 from .scheduler import DONE, WAIT, PREEMPT_FACTOR, PREEMPT_COOLDOWN, RangeScheduler
-from .security import validate_download_url, refuse_https_downgrade, DowngradeRefused, MAX_REDIRECTS
+from .security import (
+    DestinationBlockedError,
+    DestinationPolicy,
+    DowngradeRefused,
+    MAX_REDIRECTS,
+    build_safe_http_client,
+    get_shared_ssl_context,
+    is_verified_tls_context,
+    redact_url,
+    validate_download_url,
+)
 from .version import APP_VERSION
-
-_SSL_CTX_LOCK = threading.Lock()
-_SHARED_SSL_CTX = None
-
-
-def _get_ssl_context():
-    """Return a shared, certificate-verifying SSLContext so probes and workers reuse TLS state."""
-    global _SHARED_SSL_CTX
-    if _SHARED_SSL_CTX is None:
-        with _SSL_CTX_LOCK:
-            if _SHARED_SSL_CTX is None:
-                ctx = ssl.create_default_context()
-                ctx.verify_mode = ssl.CERT_REQUIRED
-                ctx.check_hostname = True
-                _SHARED_SSL_CTX = ctx
-    return _SHARED_SSL_CTX
-
-
-def _is_verified_ssl_context(ctx):
-    return bool(ctx is not None and ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname)
 
 
 class _NonRetryableError(Exception):
@@ -119,7 +108,7 @@ def _classify(exc):
             break
         if isinstance(e, _ExpiredError):
             return "expired"
-        if isinstance(e, (_NonRetryableError, DowngradeRefused)):
+        if isinstance(e, (_NonRetryableError, DowngradeRefused, DestinationBlockedError)):
             return "invalid"
         if isinstance(e, httpx.HTTPStatusError):
             code = e.response.status_code
@@ -165,9 +154,11 @@ class Downloader:
 
     def __init__(self, url, path, connections=8, network_monitor=None,
                  speed_limit_bps=0, bind_ip="", network_ips=None,
-                 read_timeout=60.0, max_retries=3, network_provider=None):
+                 read_timeout=60.0, max_retries=3, network_provider=None,
+                 destination_policy=None):
         self.url = str(url).strip()
         self.path = str(path)
+        self.destination_policy = destination_policy or DestinationPolicy()
         self.connections = max(1, min(int(connections), 32))
         self.monitor = network_monitor
         self.read_timeout = max(5.0, float(read_timeout))
@@ -402,30 +393,17 @@ class Downloader:
 
     def _client(self, bind_ip=None):
         timeout = httpx.Timeout(connect=6.0, read=self.read_timeout, write=60.0, pool=15.0)
-        ssl_ctx = _get_ssl_context()
         eff_bind = self._effective_bind_ip(self.url, bind_ip)
-        if eff_bind:
-            transport = httpx.HTTPTransport(verify=ssl_ctx, local_address=eff_bind, retries=0)
-            return httpx.Client(
-                follow_redirects=True,
-                max_redirects=MAX_REDIRECTS,
-                verify=ssl_ctx,
-                timeout=timeout,
-                headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
-                event_hooks={"request": [refuse_https_downgrade(self.url)]},
-                transport=transport,
-                # A proxy would collapse traffic onto the proxy route and defeat
-                # per-adapter source binding, so explicit multi-network requests
-                # intentionally bypass environment proxy settings.
-                trust_env=False,
-            )
-        return httpx.Client(
-            follow_redirects=True,
-            max_redirects=MAX_REDIRECTS,
-            verify=ssl_ctx,
+        return build_safe_http_client(
+            policy=self.destination_policy,
+            bind_ip=eff_bind or None,
             timeout=timeout,
             headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
-            event_hooks={"request": [refuse_https_downgrade(self.url)]},
+            follow_redirects=True,
+            max_redirects=MAX_REDIRECTS,
+            allow_downgrade=False,
+            start_url=self.url,
+            trust_env=False,
         )
 
     def _probe_once(self, bind_ip=None):
@@ -441,7 +419,7 @@ class Downloader:
                 ranges = r.headers.get("accept-ranges", "").lower() == "bytes"
                 ctype = r.headers.get("content-type", "")
                 md5 = r.headers.get("content-md5", "")
-                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
+                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and is_verified_tls_context(get_shared_ssl_context()))
                 self._etag, self._last_modified = r.headers.get("etag", ""), r.headers.get("last-modified", "")
                 return total, ranges, final_url, ctype, md5
             except Exception:
@@ -453,7 +431,7 @@ class Downloader:
                 if urlparse(final_url).scheme.lower() not in ("http", "https"):
                     raise ValueError("Redirected to an unsupported URL scheme.")
                 _check_redirect(self.url, final_url)
-                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
+                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and is_verified_tls_context(get_shared_ssl_context()))
                 ctype = r.headers.get("content-type", "")
                 content_range = r.headers.get("content-range", "")
                 total = 0
@@ -472,7 +450,7 @@ class Downloader:
                 return total, ranges, final_url, ctype, md5
 
     def _probe(self):
-        ok, reason = validate_download_url(self.url)
+        ok, reason = validate_download_url(self.url, policy=self.destination_policy)
         if not ok:
             raise _NonRetryableError(reason)
         self.security["url_valid"] = True
@@ -513,23 +491,24 @@ class Downloader:
                     self._emit(force=True)
                     return
                 kind = _classify(exc)
+                msg = re.sub(r"https?://[^\s'\"<>]+", lambda m: redact_url(m.group(0)), str(exc))
                 if kind == "expired":
                     # Expired link / resume unavailable: terminal "Retrying"
                     # state — user presses Resume (ideally with a fresh link).
-                    self.info.error = f"Link expired or resume not available ({exc}). Press Resume to retry."
+                    self.info.error = f"Link expired or resume not available ({msg}). Press Resume to retry."
                     self.info.status = "RETRYING"
                     self.info.speed = 0.0
                     self._emit(force=True)
                     return
                 if kind == "invalid" or attempt >= self.MAX_RETRIES:
-                    self.info.error = f"Invalid or unreachable link: {exc}" if kind == "invalid" else str(exc)
+                    self.info.error = f"Invalid or unreachable link: {msg}" if kind == "invalid" else msg
                     self.info.status = "ERROR"
                     self.info.speed = 0.0
                     self._emit(force=True)
                     return
                 wait_s = self.RETRY_BACKOFF[min(attempt, len(self.RETRY_BACKOFF) - 1)]
                 attempt += 1
-                self.info.error = f"{exc} — retrying in {int(wait_s)}s ({attempt}/{self.MAX_RETRIES})"
+                self.info.error = f"{msg} — retrying in {int(wait_s)}s ({attempt}/{self.MAX_RETRIES})"
                 self.info.status = "RETRYING"
                 self.info.speed = 0.0
                 self._emit(force=True)
@@ -549,7 +528,7 @@ class Downloader:
         self.info.total = max(0, int(total))
         self.info.final_url = final_url
         self.info.range_supported = bool(ranges)
-        self.info.tls_verified = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
+        self.info.tls_verified = bool(final_url.lower().startswith("https://") and is_verified_tls_context(get_shared_ssl_context()))
         self.info.content_md5 = content_md5
         self.security["tls_verified"] = self.info.tls_verified
 

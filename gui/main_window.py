@@ -60,6 +60,7 @@ def load_settings():
         "torrent_port": 6881,
         "torrent_auto_resume": False,
         "multi_network": True,
+        "allow_lan_downloads": False,
         "delete_action": "", "conflict_action": "",
         "download_dir": "", "ask_location": True, "read_timeout": 60, "max_retries": 3,
         "torrent_dir": "", "torrent_down_kbps": 0, "torrent_up_kbps": 0,
@@ -871,10 +872,12 @@ class MainWindow(QMainWindow):
         effective_conn = max(1, min(requested_conn, MAX_TOTAL_WORKERS // simul_limit))
         if int(data.get("connections") or 0) != requested_conn:
             self.db.update(row_id, connections=requested_conn)
+        from core.security import DestinationPolicy
         job = Downloader(
             data["url"], path, effective_conn,
             self.net, speed_limit, network_ips=network_ips, network_provider=self._combined_network_ips,
-            read_timeout=self.settings["read_timeout"], max_retries=self.settings["max_retries"]
+            read_timeout=self.settings["read_timeout"], max_retries=self.settings["max_retries"],
+            destination_policy=DestinationPolicy(allow_private=bool(self.settings.get("allow_lan_downloads", False))),
         )
         job.requested_connections = requested_conn
         self.job_meta[row_id] = {

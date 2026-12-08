@@ -85,11 +85,16 @@ class H(BaseHTTPRequestHandler):
 
 class Srv:
     def __enter__(self):
+        from core.security import authorize_test_loopback
         self.s = ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.port = self.s.server_address[1]
+        authorize_test_loopback("127.0.0.1", self.port)
         return self
-    def __exit__(self, *a): self.s.shutdown()
+    def __exit__(self, *a):
+        from core.security import revoke_test_loopback
+        revoke_test_loopback("127.0.0.1", self.port)
+        self.s.shutdown()
     def url(self, p="/f"): return f"http://127.0.0.1:{self.port}{p}"
 
 

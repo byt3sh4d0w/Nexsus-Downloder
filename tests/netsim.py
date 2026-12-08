@@ -74,8 +74,11 @@ class Sim:
                 except OSError:
                     pass
 
+        from core.security import authorize_test_loopback
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H); self.srv.daemon_threads = True
-        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/f"
+        self._port = self.srv.server_address[1]
+        authorize_test_loopback("127.0.0.1", self._port)
+        self.url = f"http://127.0.0.1:{self._port}/f"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def pace(self, ip, n):
@@ -88,7 +91,10 @@ class Sim:
                 t = max(now, self.nxt.get(k, 0.0)); self.nxt[k] = t + n / r; delay = max(delay, t - now)
         if delay > 0: time.sleep(delay)
 
-    def close(self): self.srv.shutdown(); self.srv.server_close()
+    def close(self):
+        from core.security import revoke_test_loopback
+        revoke_test_loopback("127.0.0.1", self._port)
+        self.srv.shutdown(); self.srv.server_close()
     def sha(self): return hashlib.sha256(self.blob).hexdigest()
 
 

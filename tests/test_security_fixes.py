@@ -13,7 +13,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolate  # noqa: F401,E402
 from core.downloader import Downloader, _classify
-from core.security import DowngradeRefused, refuse_https_downgrade
+from core.security import (
+    DestinationBlockedError,
+    DestinationPolicy,
+    DowngradeRefused,
+    SafeNetworkBackend,
+    get_shared_ssl_context,
+    is_ip_allowed,
+    is_verified_tls_context,
+    redact_url,
+    refuse_https_downgrade,
+    validate_download_url,
+)
+from core.torrent import validate_torrent_rel_path
 
 
 class HttpsDowngrade(unittest.TestCase):
@@ -72,6 +84,55 @@ class DefenderScanCommand(unittest.TestCase):
         self.assertEqual(kwargs["env"]["NEXUS_SCAN_PATH"], evil)
         self.assertIn("$env:NEXUS_SCAN_PATH", args[0][-1])
         w._defender_proc = None
+
+
+class Cycle3SecurityTests(unittest.TestCase):
+    def test_ssrf_and_destination_policy_blocks_metadata_loopback_and_lan(self):
+        for bad in (
+            "http://127.0.0.1/a.bin",
+            "http://localhost/a.bin",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::ffff:169.254.169.254]/x",
+            "http://[fe80::1]/x",
+            "http://192.168.1.10/file.bin",
+            "http://10.0.0.5/file.bin",
+        ):
+            ok, _ = validate_download_url(bad, policy=DestinationPolicy(allow_private=False))
+            self.assertFalse(ok, f"Expected blocked URL: {bad}")
+        ok_lan, _ = validate_download_url("http://192.168.1.10/file.bin", policy=DestinationPolicy(allow_private=True))
+        self.assertTrue(ok_lan)
+        ok_meta, _ = is_ip_allowed("169.254.169.254", policy=DestinationPolicy(allow_private=True))
+        self.assertFalse(ok_meta)
+
+    def test_safe_network_backend_blocks_dns_rebinding_before_connect(self):
+        backend = SafeNetworkBackend(policy=DestinationPolicy(allow_private=False))
+        with mock.patch("core.security.socket.getaddrinfo", return_value=[
+            (2, 1, 6, "", ("169.254.169.254", 80)),
+        ]):
+            with self.assertRaises(DestinationBlockedError):
+                backend.connect_tcp("rebind.example", 80)
+
+    def test_shared_ssl_context_verified_and_reused(self):
+        c1 = get_shared_ssl_context()
+        c2 = get_shared_ssl_context()
+        self.assertIs(c1, c2)
+        self.assertTrue(is_verified_tls_context(c1))
+
+    def test_redact_url_strips_userinfo_and_sensitive_query_params(self):
+        raw = "https://user:pass@cdn.example.com/file.zip?token=SECRET123&X-Amz-Signature=SIG999&dl=1"
+        red = redact_url(raw)
+        self.assertNotIn("user", red)
+        self.assertNotIn("pass", red)
+        self.assertNotIn("SECRET123", red)
+        self.assertNotIn("SIG999", red)
+        self.assertIn("dl=1", red)
+        self.assertIn("REDACTED", red)
+
+    def test_validate_torrent_rel_path_blocks_traversal_and_unsafe_paths(self):
+        for bad in ("../evil.bin", "a/../../b", "/etc/passwd", "\\\\server\\share\\x", "C:\\x.bin", "a.bin:ads", "CON.txt", "a\x00b"):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad!r}"):
+                validate_torrent_rel_path(bad)
+        self.assertEqual(validate_torrent_rel_path("Pack\\sub\\日本語.bin"), "Pack/sub/日本語.bin")
 
 
 if __name__ == "__main__":
