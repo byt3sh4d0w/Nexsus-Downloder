@@ -17,7 +17,7 @@ class FitTable(QTableWidget):
         self.setHorizontalHeaderLabels(list(self.HEADERS))
         self.setTextElideMode(Qt.TextElideMode.ElideRight)
         h = self.horizontalHeader(); h.setStretchLastSection(False); h.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        h.setMinimumSectionSize(40); h.setTextElideMode(Qt.TextElideMode.ElideRight)
+        h.setMinimumSectionSize(24); h.setTextElideMode(Qt.TextElideMode.ElideRight)
         self._fitting = False
 
     def widths(self):
@@ -37,7 +37,7 @@ class FitTable(QTableWidget):
                 hidden.add(col)
             room = avail - 2 - sum(w for c, w in fixed.items() if c not in hidden)
             flex = 0 if self.FLEX in hidden else min(flex_pref, max(flex_min, room - name_pref))  # the flex column absorbs the squeeze first
-            name = max(min(name_min, max(40, room - flex)), room - flex)
+            name = max(24, min(name_min, room - flex)) if room - flex < name_min else room - flex
             for c in range(len(self.HEADERS)):
                 self.setColumnHidden(c, c in hidden)
             for c, w in fixed.items():

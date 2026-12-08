@@ -323,6 +323,9 @@ class TorrentManager:
             ti = h.torrent_file()
             try:
                 self.session.remove_torrent(h)
+                deadline = time.monotonic() + 2.0
+                while h.is_valid() and time.monotonic() < deadline:
+                    time.sleep(0.01)
             except Exception:
                 pass
             params = lt.add_torrent_params()
@@ -547,7 +550,15 @@ class TorrentManager:
         if not h or not h.is_valid():
             blocked = self._blocked_errors.get(key)
             return TorrentInfo(state="ERROR", error=blocked or "Torrent handle is no longer valid")
-        return self._info(h, h.status(), self.meta.get(key))
+        st = h.status()
+        meta_entry = self.meta.get(key)
+        if st.is_seeding and meta_entry is not None and not meta_entry.get("flushed"):
+            try:
+                h.flush_cache()
+            except Exception:
+                pass
+            meta_entry["flushed"] = True
+        return self._info(h, st, meta_entry)
 
     def all_status(self):
         with self.lock:
