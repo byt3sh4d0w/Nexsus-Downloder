@@ -174,6 +174,8 @@ class TorrentManager:
                 "download_rate_limit": int(down_kbps) * 1024,
                 "upload_rate_limit": int(up_kbps) * 1024,
                 "min_reconnect_time": 2,
+                "use_write_cache": False,
+                "mmap_file_size_cutoff": 100000,
             }
             if not self.enable_discovery:
                 cfg.update({"enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})

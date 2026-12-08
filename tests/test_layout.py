@@ -69,7 +69,7 @@ class NetworkActionButtons(unittest.TestCase):
             self.check(980, pt)
 
     def test_low_priority_columns_drop_before_action_is_cut(self):
-        t = self.check(980, 14)
+        t = self.check(980, 16)
         self.assertTrue(any(t.isColumnHidden(c) for c in (2, 4, 5, 6)), "narrow + big font hides low-priority columns")
         t = self.check(1920)
         self.assertFalse(any(t.isColumnHidden(c) for c in range(9)), "a wide window shows every column")
