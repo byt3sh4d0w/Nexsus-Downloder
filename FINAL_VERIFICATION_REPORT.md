@@ -16,10 +16,11 @@
 
 ## Test Suite Results (267 Total Tests Across 16 Modules)
 
+- **Full local 16-module run on `c726a2e` (`QT_QPA_PLATFORM=offscreen`, isolated `HOME`/`USERPROFILE`):** **267 / 267 passing** (`262 / 262` across 15 modules in `609.252s` + `5 / 5` in `tests.test_responsive` in `19.100s`, `0` failures, `0` skips).
 - **`tests.test_torrent` 3x consecutive run after `_adopt()` fix:** `32 / 32` passed in all 3 consecutive runs (`96 / 96` total, `0` failures).
 - **Zero-merge crash & corruption tests (`test07d`, `test07e`):** `2 / 2` passed in `2.698s`.
 - **Static & dependency checks:** `ruff check .`, `pip check`, and `compileall` exited `0`.
-- **Note on remote CI:** `.github/workflows/tests.yml` now includes `lint` (`ruff`), `linux`/`windows`/`macos` (`3.12` & `3.13`), `timeout-minutes: 30`, and isolated `test_responsive` `HOME`, but remote CI has not run yet because non-interactive `git push` requires GitHub re-authentication (`GCM_INTERACTIVE=never` cannot prompt).
+- **GitHub Actions CI (`c726a2e`, run `48121328415`):** `lint` (`ruff`) **passed**; `linux (3.12/3.13)` had 2 remaining failures (`test_low_priority_columns_drop_before_action_is_cut`, `test_use_existing_file_is_verified_not_redownloaded`); `windows (3.12/3.13)` had 9 remaining `test_torrent`/`test_torrent_flow` failures/errors; `macos (3.12/3.13)` was `in_progress`/`queued` at report time.
 
 | Module | Tests | Result | Duration |
 |---|---:|---|---:|
