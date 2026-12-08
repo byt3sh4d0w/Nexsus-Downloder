@@ -1016,17 +1016,24 @@ class MainWindow(QMainWindow):
             self.table.resort(); self._apply_filter()
         self.update_metrics()
 
+    @staticmethod
+    def _set_text_if_changed(widget, text):
+        if widget.text() != text:
+            widget.setText(text)
+
     def update_metrics(self):
         active = sum(1 for j in self.jobs.values() if j.info.status == "DOWNLOADING")
         counts = self.db.counts()
         speed = sum(j.info.speed for j in self.jobs.values() if j.info.status == "DOWNLOADING")
-        self.summary.setText(
+        self._set_text_if_changed(
+            self.summary,
             f"<b>{active}</b> active &nbsp;·&nbsp; <b>{counts.get('QUEUED', 0)}</b> queued &nbsp;·&nbsp; "
-            f"<b>{counts.get('COMPLETED', 0)}</b> completed &nbsp;·&nbsp; <b>{self.fmt_bytes(speed)}/s</b>")
+            f"<b>{counts.get('COMPLETED', 0)}</b> completed &nbsp;·&nbsp; <b>{self.fmt_bytes(speed)}/s</b>",
+        )
         total = sum(counts.values())
         for key, label, group in self.FILTERS:
             n = total if group is None else sum(counts.get(g, 0) for g in group)
-            self.chips[key].setText(f"{label}  {n}" if n else label)
+            self._set_text_if_changed(self.chips[key], f"{label}  {n}" if n else label)
         n_net = len(self._combined_network_ips())
         if not bool(self.settings.get("multi_network", True)):
             net = "Multi-network off"
@@ -1036,11 +1043,15 @@ class MainWindow(QMainWindow):
             net = "1 network online"
         else:
             net = "Checking networks…"
-        self.side_status.setText(f"{net}\n{self.fmt_bytes(speed)}/s  ·  {active} active")
+        self._set_text_if_changed(self.side_status, f"{net}\n{self.fmt_bytes(speed)}/s  ·  {active} active")
         # Feed the live animated combiner: per-adapter measured throughput and the real
         # aggregate download speed. Idle/disconnected adapters are shown neutral and do
         # not flow (the widget reads `state`/`rate`, never fabricates activity).
-        if getattr(self, "combiner", None) is not None:
+        combiner = getattr(self, "combiner", None)
+        if combiner is not None:
+            torrent_rate = sum(i.download_rate for _, i in self.torrent_manager.all_status()) if self.torrent_manager else 0.0
+            if not combiner.isVisible() and speed <= 0 and torrent_rate <= 0 and combiner.total_rate <= 0 and combiner.torrent_rate <= 0:
+                return
             reports = []
             for job in self.jobs.values():
                 if job.info.status != "DOWNLOADING":
@@ -1050,7 +1061,6 @@ class MainWindow(QMainWindow):
                 except Exception:
                     pass
             per_ip, unattributed = attribute_rates(reports, speed)
-            torrent_rate = sum(i.download_rate for _, i in self.torrent_manager.all_status()) if self.torrent_manager else 0.0
             adapters = []
             for info in self.net_rows.values():
                 ip = str(getattr(info, "ip", "") or "")
@@ -1063,7 +1073,7 @@ class MainWindow(QMainWindow):
                     "state": str(getattr(info, "state", "") or ""),
                     "virtual": bool(getattr(info, "virtual", False)),
                 })
-            self.combiner.update_metrics(adapters, float(speed), torrent_rate, unattributed)
+            combiner.update_metrics(adapters, float(speed), torrent_rate, unattributed)
 
     def refresh_networks(self, purge=False, manual=False):
         if self._shutting_down.is_set():

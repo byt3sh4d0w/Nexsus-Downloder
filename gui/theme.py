@@ -533,7 +533,8 @@ class NetworkCombiner(QWidget):
         self.history.append(self.total_rate)
         self._sync_timer()
         self._sync_accessible()
-        self.update()
+        if self.isVisible():
+            self.update()
 
     def _sync_timer(self):
         run = self.isVisible() and self.total_rate > 0 and not is_reduced_motion()

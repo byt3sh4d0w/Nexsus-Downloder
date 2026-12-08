@@ -785,7 +785,7 @@ class Downloader:
         for idx, a, b in ranges:
             max_len = b - a + 1
             p = os.path.join(partdir, f"{idx}.part")
-            size = os.path.getsize(p) if os.path.exists(p) else 0
+            size = self._part_size(p)
             if size > max_len:
                 size = 0
                 self._remove_quiet(p)
@@ -815,7 +815,7 @@ class Downloader:
             _, a, b = ranges[idx]
             p = os.path.join(partdir, f"{idx}.part")
             max_len = b - a + 1
-            local = min(os.path.getsize(p) if os.path.exists(p) else 0, max_len)
+            local = min(self._part_size(p), max_len)
             if local >= max_len:
                 return True
             headers = {"Range": f"bytes={a + local}-{b}"}
@@ -836,9 +836,9 @@ class Downloader:
                         if got != eff_ip:
                             raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
                     written = local
-                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 128 * 1024
+                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024
                     try:
-                        with open(p, "ab") as f:
+                        with open(p, "ab", buffering=chunk_sz) as f:
                             for data in r.iter_bytes(chunk_sz):
                                 if abort.is_set() or not self._wait_if_paused():
                                     return False
@@ -975,7 +975,10 @@ class Downloader:
         bad = []
         for idx, a, b in ranges:
             p = os.path.join(partdir, f"{idx}.part")
-            if not os.path.exists(p) or os.path.getsize(p) != b - a + 1:
+            try:
+                if os.stat(p).st_size != b - a + 1:
+                    bad.append(idx)
+            except OSError:
                 bad.append(idx)
         if bad:
             for idx in bad:      # only the invalid pieces are dropped; the rest stay resumable
@@ -987,17 +990,19 @@ class Downloader:
 
         # 2. Merge to a temp file. Parts are kept until the merge fully succeeded.
         tmp = self.path + ".merge"
+        buf = bytearray(4 * 1024 * 1024)
+        mv = memoryview(buf)
         try:
-            with open(tmp, "wb") as out:
+            with open(tmp, "wb", buffering=4 * 1024 * 1024) as out:
                 for idx, _, _ in ranges:
-                    with open(os.path.join(partdir, f"{idx}.part"), "rb") as src:
+                    with open(os.path.join(partdir, f"{idx}.part"), "rb", buffering=0) as src:
                         while True:
                             if self._stop.is_set():
                                 raise _MergeStopped()
-                            data = src.read(4 * 1024 * 1024)
-                            if not data:
+                            n = src.readinto(buf)
+                            if not n:
                                 break
-                            out.write(data)
+                            out.write(mv[:n])
         except _MergeStopped:
             self._remove_quiet(tmp)
             return False
@@ -1023,6 +1028,14 @@ class Downloader:
         self.info.status = "COMPLETED"
         self._emit(force=True)
         return True
+
+    @staticmethod
+    def _part_size(p):
+        """Return byte size of a part file using one stat call, or 0 if missing."""
+        try:
+            return os.stat(p).st_size
+        except OSError:
+            return 0
 
     @staticmethod
     def _remove_quiet(p):

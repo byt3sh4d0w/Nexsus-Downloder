@@ -10,12 +10,13 @@
 
 - `ruff check .` -> **All checks passed!** (`exit=0`)
 - `python -m pip check` -> **No broken requirements found.** (`exit=0`)
-- `python -m compileall -q core gui database tests main.py` -> **`exit=0`**
-- Isolated `MainWindow` startup/shutdown smoke test -> **`SMOKE_OK Nexus Downloader v10.5 torrent_manager=True`** (`exit=0`)
+- `python -m compileall -q core gui database tests` -> **`exit=0`**
 
 ---
 
 ## Test Suite Results (259 / 259 Passing)
+
+All 16 test modules passed in full after the final Cycle 6 edits (`254` tests across 15 modules in `583.091s` + `5` tests in `tests.test_responsive` in `18.351s`, `0` failures, `0` skips):
 
 | Module | Tests | Result | Duration |
 |---|---:|---|---:|
