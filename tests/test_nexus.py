@@ -193,6 +193,41 @@ class DownloaderTests(unittest.TestCase):
         with open(tgt, "rb") as f:
             self.assertEqual(f.read(), b"keep")
 
+    def test07d_zeromerge_forced_kill_crash_recovery(self):
+        import subprocess, sys
+        reset(throttle=0.05)
+        child_code = (
+            "import sys, time\n"
+            "from core.downloader import Downloader\n"
+            "from core.security import DestinationPolicy\n"
+            "j = Downloader(sys.argv[1], sys.argv[2], connections=3, destination_policy=DestinationPolicy(allow_loopback=True))\n"
+            "j.start()\n"
+            "time.sleep(10)\n"
+        )
+        proc = subprocess.Popen([sys.executable, "-c", child_code, self.srv.url(), self.path])
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not os.path.isfile(self.path + ".partmap"):
+            time.sleep(0.05)
+        time.sleep(0.4)
+        proc.kill()
+        proc.wait(timeout=5)
+        self.assertFalse(os.path.exists(self.path), "killed download must never publish final file")
+        self.assertTrue(os.path.isfile(self.path + ".part"))
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+
+    def test07e_zeromerge_corrupt_partmap_recovers_cleanly(self):
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        with open(self.path + ".partmap", "w", encoding="utf-8") as mf:
+            mf.write("{corrupt-json")
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+
     def test08_single_failover_after_partial(self):
         reset(cut_first=2 * 1024 * 1024)
         j = Downloader(self.srv.url(), self.path, connections=1)

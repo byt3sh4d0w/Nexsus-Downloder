@@ -14,10 +14,12 @@
 
 ---
 
-## Test Suite Results (265 Total Tests Across 16 Modules)
+## Test Suite Results (267 Total Tests Across 16 Modules)
 
-- **Full 16-module run after final edit:** `264 / 265` passed (`259 / 260` in 15-module run over `654.703s` + `5 / 5` in `tests.test_responsive` over `19.488s`), `ruff check .` passed (`All checks passed!`), `pip check` passed (`No broken requirements found.`), and `compileall` exited `0`.
-- **Single intermittent failure:** `tests.test_torrent.EngineFeatureTests.test_magnet_preview_shows_real_metadata_then_adopts_selection` timed out waiting 30s for local libtorrent LSD peer discovery during the combined run and `test_torrent` run, and **passed** in isolated execution (`4 / 4` in `11.560s`).
+- **`tests.test_torrent` 3x consecutive run after `_adopt()` fix:** `32 / 32` passed in all 3 consecutive runs (`96 / 96` total, `0` failures).
+- **Zero-merge crash & corruption tests (`test07d`, `test07e`):** `2 / 2` passed in `2.698s`.
+- **Static & dependency checks:** `ruff check .`, `pip check`, and `compileall` exited `0`.
+- **Note on remote CI:** `.github/workflows/tests.yml` now includes `lint` (`ruff`), `linux`/`windows`/`macos` (`3.12` & `3.13`), `timeout-minutes: 30`, and isolated `test_responsive` `HOME`, but remote CI has not run yet because non-interactive `git push` requires GitHub re-authentication (`GCM_INTERACTIVE=never` cannot prompt).
 
 | Module | Tests | Result | Duration |
 |---|---:|---|---:|

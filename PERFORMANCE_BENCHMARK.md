@@ -7,14 +7,16 @@
 
 ## Multi-Network Benchmark Results (5-Trial Median: Phase 1 Baseline vs Cycle 6 Optimized)
 
-| Scenario | Ideal | Phase 1 Baseline (Median) | Cycle 6 Merge-Mode (Median) | Phase 7–9 Zero-Merge (Median) |
+| Scenario | Ideal | Phase 1 Baseline (Median) | Cycle 6 Merge-Mode (Median) | Phase 15 Current Config (5-Trial Median) |
 |---|---:|---:|---:|---:|
-| `equal 4+4, 24 MB` | 8.00 MB/s (`3.00s`) | `3.72s` (`6.46 MB/s`, `80.7%`) | `3.69s` (`6.50 MB/s`, `81.2%`) | **`3.18s` (`7.55 MB/s`, `94.3%`)** |
-| `8+1, 24 MB` | 9.00 MB/s (`2.67s`) | `3.71s` (`6.47 MB/s`, `71.9%`) | `3.81s` (`6.30 MB/s`, `70.0%`) | **`2.87s` (`8.37 MB/s`, `93.0%` @ `save_map` inline; `3.25s / 82.2%` @ `ADAPTER_REFRESH=0.5`)** |
-| `40+5, 256 MB` | 45.00 MB/s (`5.69s`) | `7.58s` (`33.76 MB/s`, `75.0%`) | `6.88s` (`37.20 MB/s`, `82.7%`) | **`6.42s` (`39.85 MB/s`, `88.5%`; `6.55s / 86.9%` @ `ADAPTER_REFRESH=0.5`)** |
-| `8+4+2, 28 MB` | 14.00 MB/s (`2.00s`) | `2.97s` (`9.42 MB/s`, `67.3%`) | `2.88s` (`9.72 MB/s`, `69.4%`) | **`2.15s` (`13.00 MB/s`, `92.9%`)** |
-| `6 adapters 6/5/4/3/2/1, 30 MB` | 21.00 MB/s (`1.43s`) | `2.91s` (`10.30 MB/s`, `49.0%`) | `2.29s` (`13.10 MB/s`, `62.4%`) | **`1.69s` (`17.71 MB/s`, `84.3%`)** |
-| `shared uplink: 2x8 @ 4 MB/s, 12 MB` | 4.00 MB/s (`3.00s`) | `3.40s` (`3.53 MB/s`, `88.4%`) | `3.40s` (`3.53 MB/s`, `88.2%`) | **`3.11s` (`3.86 MB/s`, `96.4%`)** |
+| `equal 4+4, 24 MB` | 8.00 MB/s (`3.00s`) | `3.72s` (`6.46 MB/s`, `80.7%`) | `3.69s` (`6.50 MB/s`, `81.2%`) | **`3.20s` (`7.50 MB/s`, `93.8%`, `cov=0.4%`, `cpu=3.36s`)** |
+| `8+1, 24 MB` | 9.00 MB/s (`2.67s`) | `3.71s` (`6.47 MB/s`, `71.9%`) | `3.81s` (`6.30 MB/s`, `70.0%`) | **`3.26s` (`7.36 MB/s`, `81.8%`, `cov=5.4%`, `cpu=3.34s`)** |
+| `40+5, 256 MB` | 45.00 MB/s (`5.69s`) | `7.58s` (`33.76 MB/s`, `75.0%`) | `6.88s` (`37.20 MB/s`, `82.7%`) | **`6.47s` (`39.56 MB/s`, `87.9%`, `cov=1.1%`, `cpu=19.75s`)** |
+| `8+4+2, 28 MB` | 14.00 MB/s (`2.00s`) | `2.97s` (`9.42 MB/s`, `67.3%`) | `2.88s` (`9.72 MB/s`, `69.4%`) | **`2.17s` (`12.91 MB/s`, `92.2%`, `cov=1.1%`, `cpu=3.84s`)** |
+| `6 adapters 6/5/4/3/2/1, 30 MB` | 21.00 MB/s (`1.43s`) | `2.91s` (`10.30 MB/s`, `49.0%`) | `2.29s` (`13.10 MB/s`, `62.4%`) | **`1.69s` (`17.77 MB/s`, `84.6%`, `cov=2.6%`, `cpu=3.61s`)** |
+| `shared uplink: 2x8 @ 4 MB/s, 12 MB` | 4.00 MB/s (`3.00s`) | `3.40s` (`3.53 MB/s`, `88.4%`) | `3.40s` (`3.53 MB/s`, `88.2%`) | **`3.11s` (`3.86 MB/s`, `96.5%`, `cov=0.3%`, `cpu=2.09s`)** |
+
+*250ms fixed-interval transfer stability (raw `info.done` deltas, not GUI-smoothed): `40+5, 256 MB` `mean=44.78 MB/s`, `std=1.18 MB/s`, `CoV=2.6%` (`n=21`); `8+4+2, 28 MB` `mean=13.67 MB/s`, `std=0.79 MB/s`, `CoV=5.7%` (`n=6`).*
 
 *Note: All trials passed full SHA-256 verification (`disk_w` unchanged at `240/2560/280/300/120 MB` across 5 trials because `.parts/` -> `.merge` writes 2x total bytes by design).*
 

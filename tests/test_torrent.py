@@ -63,7 +63,14 @@ class Seeder:
     """Local seed session, upload-throttled so tests can observe a half-finished download."""
     def __init__(self, tfile, seed_dir, limit=300_000):
         self.port = next(_ports)
-        self.s = lt.session({"listen_interfaces": f"127.0.0.1:{self.port}", "enable_dht": False, "enable_lsd": False})
+        self.s = lt.session({
+            "listen_interfaces": f"127.0.0.1:{self.port}",
+            "enable_dht": False,
+            "enable_lsd": False,
+            "enable_upnp": False,
+            "enable_natpmp": False,
+            "min_reconnect_time": 1,
+        })
         p = lt.add_torrent_params(); p.ti = lt.torrent_info(tfile); p.save_path = seed_dir
         self.h = self.s.add_torrent(p); self.h.set_upload_limit(limit)
         wait_for(lambda: self.h.status().is_seeding, 10)

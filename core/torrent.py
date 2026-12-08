@@ -168,7 +168,10 @@ class TorrentManager:
         try:
             self.session.apply_settings({
                 "listen_interfaces": f"0.0.0.0:{int(port)},[::]:{int(port)}",
-                "download_rate_limit": int(down_kbps) * 1024, "upload_rate_limit": int(up_kbps) * 1024})
+                "download_rate_limit": int(down_kbps) * 1024,
+                "upload_rate_limit": int(up_kbps) * 1024,
+                "min_reconnect_time": 2,
+            })
         except Exception:
             pass
 
@@ -306,13 +309,36 @@ class TorrentManager:
         clean_renames = validate_torrent_paths(save_path, ti_paths, renames)
         self.previews.pop(key, None)
         Path(save_path).mkdir(parents=True, exist_ok=True)
-        if Path(h.status().save_path) != Path(save_path): h.move_storage(save_path)
         awaiting_metadata = not h.status().has_metadata
         if not awaiting_metadata:
-            if priorities: h.prioritize_files(list(priorities))
-            for i, p in clean_renames.items(): h.rename_file(int(i), p)
-        if paused: h.pause()
-        else: h.force_reannounce()                         # the metadata-only phase made us a "seed"; peers dropped us
+            # Replace the metadata-only (`default_dont_download`) preview handle with a clean
+            # torrent handle carrying `ti`, `save_path`, `priorities`, and `renames` so libtorrent
+            # never gets stuck in `finished` state or races `move_storage` with `prioritize_files`.
+            ti = h.torrent_file()
+            try:
+                self.session.remove_torrent(h)
+            except Exception:
+                pass
+            params = lt.add_torrent_params()
+            params.ti = ti
+            params.save_path = save_path
+            if priorities:
+                params.file_priorities = list(priorities)
+            if clean_renames:
+                params.renamed_files = dict(clean_renames)
+            params.flags &= ~lt.torrent_flags.auto_managed
+            if paused:
+                params.flags |= lt.torrent_flags.paused
+            else:
+                params.flags &= ~lt.torrent_flags.paused
+            h = self.session.add_torrent(params)
+        else:
+            if Path(h.status().save_path) != Path(save_path):
+                h.move_storage(save_path)
+            if paused:
+                h.pause()
+            else:
+                h.force_reannounce()
         return self._register(
             key, h, source, save_path, clean_renames,
             awaiting_metadata=awaiting_metadata,
