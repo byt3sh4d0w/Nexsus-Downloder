@@ -4,6 +4,7 @@ import ipaddress
 import os
 import re
 import shutil
+import ssl
 import time
 import threading
 from dataclasses import dataclass, field
@@ -15,6 +16,26 @@ import httpx
 from .scheduler import DONE, WAIT, PREEMPT_FACTOR, PREEMPT_COOLDOWN, RangeScheduler
 from .security import validate_download_url, refuse_https_downgrade, DowngradeRefused, MAX_REDIRECTS
 from .version import APP_VERSION
+
+_SSL_CTX_LOCK = threading.Lock()
+_SHARED_SSL_CTX = None
+
+
+def _get_ssl_context():
+    """Return a shared, certificate-verifying SSLContext so probes and workers reuse TLS state."""
+    global _SHARED_SSL_CTX
+    if _SHARED_SSL_CTX is None:
+        with _SSL_CTX_LOCK:
+            if _SHARED_SSL_CTX is None:
+                ctx = ssl.create_default_context()
+                ctx.verify_mode = ssl.CERT_REQUIRED
+                ctx.check_hostname = True
+                _SHARED_SSL_CTX = ctx
+    return _SHARED_SSL_CTX
+
+
+def _is_verified_ssl_context(ctx):
+    return bool(ctx is not None and ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname)
 
 
 class _NonRetryableError(Exception):
@@ -381,13 +402,14 @@ class Downloader:
 
     def _client(self, bind_ip=None):
         timeout = httpx.Timeout(connect=6.0, read=self.read_timeout, write=60.0, pool=15.0)
+        ssl_ctx = _get_ssl_context()
         eff_bind = self._effective_bind_ip(self.url, bind_ip)
         if eff_bind:
-            transport = httpx.HTTPTransport(verify=True, local_address=eff_bind, retries=0)
+            transport = httpx.HTTPTransport(verify=ssl_ctx, local_address=eff_bind, retries=0)
             return httpx.Client(
                 follow_redirects=True,
                 max_redirects=MAX_REDIRECTS,
-                verify=True,
+                verify=ssl_ctx,
                 timeout=timeout,
                 headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
                 event_hooks={"request": [refuse_https_downgrade(self.url)]},
@@ -400,7 +422,7 @@ class Downloader:
         return httpx.Client(
             follow_redirects=True,
             max_redirects=MAX_REDIRECTS,
-            verify=True,
+            verify=ssl_ctx,
             timeout=timeout,
             headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"},
             event_hooks={"request": [refuse_https_downgrade(self.url)]},
@@ -419,7 +441,7 @@ class Downloader:
                 ranges = r.headers.get("accept-ranges", "").lower() == "bytes"
                 ctype = r.headers.get("content-type", "")
                 md5 = r.headers.get("content-md5", "")
-                self.security["tls_verified"] = final_url.lower().startswith("https://")
+                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
                 self._etag, self._last_modified = r.headers.get("etag", ""), r.headers.get("last-modified", "")
                 return total, ranges, final_url, ctype, md5
             except Exception:
@@ -431,7 +453,7 @@ class Downloader:
                 if urlparse(final_url).scheme.lower() not in ("http", "https"):
                     raise ValueError("Redirected to an unsupported URL scheme.")
                 _check_redirect(self.url, final_url)
-                self.security["tls_verified"] = final_url.lower().startswith("https://")
+                self.security["tls_verified"] = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
                 ctype = r.headers.get("content-type", "")
                 content_range = r.headers.get("content-range", "")
                 total = 0
@@ -527,7 +549,7 @@ class Downloader:
         self.info.total = max(0, int(total))
         self.info.final_url = final_url
         self.info.range_supported = bool(ranges)
-        self.info.tls_verified = final_url.lower().startswith("https://")
+        self.info.tls_verified = bool(final_url.lower().startswith("https://") and _is_verified_ssl_context(_get_ssl_context()))
         self.info.content_md5 = content_md5
         self.security["tls_verified"] = self.info.tls_verified
 
@@ -731,8 +753,9 @@ class Downloader:
                     self._reset_speed_meter(base)
                     written = 0
                     self._record_network_use(bind_ip)
+                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 128 * 1024
                     with open(part, "ab" if append else "wb") as f:
-                        for chunk in r.iter_bytes(64 * 1024):
+                        for chunk in r.iter_bytes(chunk_sz):
                             if not self._wait_if_paused():
                                 return False
                             self._rate_wait(len(chunk))
@@ -834,9 +857,10 @@ class Downloader:
                         if got != eff_ip:
                             raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
                     written = local
+                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 128 * 1024
                     try:
                         with open(p, "ab") as f:
-                            for data in r.iter_bytes(64 * 1024):
+                            for data in r.iter_bytes(chunk_sz):
                                 if abort.is_set() or not self._wait_if_paused():
                                     return False
                                 if written + len(data) > max_len:
@@ -991,7 +1015,7 @@ class Downloader:
                         while True:
                             if self._stop.is_set():
                                 raise _MergeStopped()
-                            data = src.read(1024 * 1024)
+                            data = src.read(4 * 1024 * 1024)
                             if not data:
                                 break
                             out.write(data)
