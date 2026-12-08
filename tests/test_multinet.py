@@ -279,10 +279,14 @@ class Reliability(Base):
     def test_disk_write_failure_is_reported_not_retried_forever(self):
         s = self.sim(6 * MB); j, out = make_downloader(D, s, [A, B], max_retries=3)
         real = open
+        real_os_open = D.os.open
         def bad(path, mode="r", *a, **k):
             if str(path).endswith(".part") and ("a" in mode or "r+" in mode): raise OSError(28, "No space left on device")
             return real(path, mode, *a, **k)
-        with mock.patch.object(D, "open", bad, create=True):
+        def bad_os_open(path, flags, *a, **k):
+            if str(path).endswith(".part") and (flags & (os.O_WRONLY | os.O_RDWR)): raise OSError(28, "No space left on device")
+            return real_os_open(path, flags, *a, **k)
+        with mock.patch.object(D, "open", bad, create=True), mock.patch.object(D.os, "open", bad_os_open):
             t = time.perf_counter(); j.start(); j.wait(30)
         self.assertEqual(j.info.status, "ERROR"); self.assertIn("disk", j.info.error.lower()); self.assertLess(time.perf_counter() - t, 10)
         self.assertFalse(os.path.exists(out), "no false completion")

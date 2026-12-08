@@ -85,7 +85,7 @@ class EngineTests(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.tf, self.seed_dir, self.sha = make_torrent(self.tmp)
         self.seeder = Seeder(self.tf, self.seed_dir)
-        self.m = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"))
+        self.m = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"), enable_discovery=False)
         self.dl = os.path.join(self.tmp, "dl")
         self.key = T.TorrentManager.info_hash_of(self.tf)
         self.addCleanup(self._release)
@@ -142,7 +142,7 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(cached and os.path.isfile(cached))
         self.assertEqual(T.TorrentManager.info_hash_of(cached), key)
         # "restart": new engine, no peers, no DHT reachable -> restores from the cached copy, paused, from disk
-        m2 = self.m2 = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"))
+        m2 = self.m2 = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"), enable_discovery=False)
         k2, _ = m2.add(cached, self.dl, paused=True)
         self.assertEqual(k2, key)
         self.assertTrue(wait_for(lambda: m2.status(k2).state == "PAUSED" and m2.status(k2).name == "data", 10))
@@ -176,6 +176,9 @@ class TorrentUiTests(unittest.TestCase):
         cls._p = [mock.patch.object(QMessageBox, n, lambda *a, **k: cls.msgs.append(str(a[1:]))) for n in ("warning", "information", "critical")]
         for p in cls._p: p.start()
         cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     @classmethod
     def tearDownClass(cls):
@@ -232,7 +235,7 @@ class TorrentUiTests(unittest.TestCase):
         # restart: second window restores from DB, paused (auto-resume off), no duplicate, no warning
         with mock.patch.object(M.MainWindow, "_start_queued_jobs", lambda s: None):
             old = w.torrent_manager; old.session.remove_torrent(old.handles[self.key])      # engine goes away, files/cache stay
-            w.torrent_manager = T.TorrentManager(0, cache_dir=old.cache_dir)               # fresh engine = app restart
+            w.torrent_manager = T.TorrentManager(0, cache_dir=old.cache_dir, enable_discovery=False)               # fresh engine = app restart
             w.torrent_table.setRowCount(0)
             w._restore_torrents(); pump(0.3)
             self.assertEqual(w.torrent_table.rowCount(), 1)
@@ -358,6 +361,9 @@ class TorrentPageTests(unittest.TestCase):
         cls._p = [mock.patch.object(QMessageBox, n, lambda *a, **k: None) for n in ("warning", "information", "critical")]
         for p in cls._p: p.start()
         cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     @classmethod
     def tearDownClass(cls):
@@ -475,7 +481,7 @@ class EngineFeatureTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self.tf, self.seed_dir, self.sha = make_multi(self.tmp)
         self.seeder = Seeder(self.tf, self.seed_dir + "", limit=0)
-        self.cache = os.path.join(self.tmp, "cache"); self.m = T.TorrentManager(0, cache_dir=self.cache)
+        self.cache = os.path.join(self.tmp, "cache"); self.m = T.TorrentManager(0, cache_dir=self.cache, enable_discovery=False)
         self.key = T.TorrentManager.info_hash_of(self.tf); self.dl = os.path.join(self.tmp, "dl")
         self.names = [f.path for f in self.m.inspect(self.tf).files]
         self.addCleanup(self._release)
@@ -551,7 +557,7 @@ class EngineFeatureTests(unittest.TestCase):
         self.m.pause(key); self.assertTrue(wait_for(lambda: (self.m.poll() or True) and Path(self.cache, f"{key}.resume").exists(), 10))
         before = self.m.status(key).done
         self.m.shutdown(); self.m.session.pause(); self.m.session = None                      # app closes
-        m2 = self.m2 = T.TorrentManager(0, cache_dir=self.cache)
+        m2 = self.m2 = T.TorrentManager(0, cache_dir=self.cache, enable_discovery=False)
         k2, _ = m2.add(self.tf, self.dl, paused=True, restore=True)
         self.assertEqual(k2, key); self.assertTrue(wait_for(lambda: m2.status(k2).state == "PAUSED", 20), m2.status(k2))
         st = m2.status(k2); self.assertGreaterEqual(st.done, before - 4 * 32768, "verified pieces kept, not re-downloaded (only in-flight partial pieces may be lost)")

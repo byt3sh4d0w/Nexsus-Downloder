@@ -32,7 +32,11 @@ def paths(tree):
 
 class ConflictDialogTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls): cls.win = TN.get_window()
+    def setUpClass(cls):
+        cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     def click(self, d, text): next(b for b in d.findChildren(type(d.rename_btn)) if b.accessibleName() == text).click()
 
@@ -71,7 +75,11 @@ class ConflictDialogTests(unittest.TestCase):
 @unittest.skipIf(lt is None, "libtorrent not installed")
 class NewTorrentDialogTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls): cls.win = TN.get_window()
+    def setUpClass(cls):
+        cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self.tf, self.seed_dir, self.sha = make_multi(self.tmp)
@@ -159,6 +167,9 @@ class TorrentWindowFlowTests(unittest.TestCase):
         cls._p = [mock.patch.object(QMessageBox, n, lambda *a, **k: cls.msgs.append(str(a[1:]))) for n in ("warning", "information", "critical")]
         for p in cls._p: p.start()
         cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     @classmethod
     def tearDownClass(cls):
@@ -302,7 +313,7 @@ class TorrentWindowFlowTests(unittest.TestCase):
         w.pause_torrent(self.key); pump(0.3); w._torrent_tick(); w.torrent_manager.shutdown(); before = w.torrent_manager.status(self.key).done
         old = w.torrent_manager; old.session.pause(); cache = old.cache_dir
         for k in list(old.handles): old.session.remove_torrent(old.handles[k])
-        w.torrent_manager = T.TorrentManager(0, cache_dir=cache); w.torrent_table.setRowCount(0)
+        w.torrent_manager = T.TorrentManager(0, cache_dir=cache, enable_discovery=False); w.torrent_table.setRowCount(0)
         os.remove(Path(cache) / f"{self.key}.torrent") if (Path(cache) / f"{self.key}.torrent").exists() else None
         os.remove(self.tf)                                                                                        # original .torrent is gone too
         with mock.patch.object(M.MainWindow, "_start_queued_jobs", lambda s: None):

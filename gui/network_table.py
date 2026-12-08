@@ -32,7 +32,7 @@ class FitTable(QTableWidget):
             fixed, name_min, name_pref, flex_min, flex_pref = self.widths()
             avail = self.viewport().width(); hidden = set()
             for col in self.DROP_ORDER:
-                if avail >= sum(w for c, w in fixed.items() if c not in hidden) + name_min + flex_min:
+                if avail - 2 >= sum(w for c, w in fixed.items() if c not in hidden) + name_min + flex_min:
                     break
                 hidden.add(col)
             room = avail - 2 - sum(w for c, w in fixed.items() if c not in hidden)
@@ -62,7 +62,7 @@ class FitTable(QTableWidget):
 
 class NetworkTable(FitTable):
     HEADERS = ("Network", "Local IP", "Link", "Internet", "Latency", "Speed", "Used", "State", "Action")
-    NAME, FLEX, DROP_ORDER = C_NET, C_USED, (C_LINK, C_SPEED, C_LAT)
+    NAME, FLEX, DROP_ORDER = C_NET, C_USED, (C_LINK, C_SPEED, C_LAT, C_USED)
 
     def widths(self):
         fm = self.fontMetrics(); ch = max(6, fm.horizontalAdvance("0"))

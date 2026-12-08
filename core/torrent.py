@@ -147,9 +147,10 @@ def _key_of(hashes):
 
 class TorrentManager:
     """libtorrent-backed manager used by the Nexus Torrent tab."""
-    def __init__(self, listen_port=6881, down_kbps=0, up_kbps=0, cache_dir=None):
+    def __init__(self, listen_port=6881, down_kbps=0, up_kbps=0, cache_dir=None, enable_discovery=True):
         if lt is None:
             raise RuntimeError(f"libtorrent could not be loaded ({_LT_ERROR}). Run: python -m pip install libtorrent")
+        self.enable_discovery = bool(enable_discovery)
         self.session = lt.session()
         self.configure(listen_port, down_kbps, up_kbps)
         self.handles = {}
@@ -166,12 +167,17 @@ class TorrentManager:
     def configure(self, port, down_kbps=0, up_kbps=0):
         """Apply listen port and rate limits (0 = unlimited) to the live session."""
         try:
-            self.session.apply_settings({
-                "listen_interfaces": f"0.0.0.0:{int(port)},[::]:{int(port)}",
+            cfg = {
+                "listen_interfaces": (
+                    f"0.0.0.0:{int(port)},[::]:{int(port)}" if self.enable_discovery else f"127.0.0.1:{int(port)}"
+                ),
                 "download_rate_limit": int(down_kbps) * 1024,
                 "upload_rate_limit": int(up_kbps) * 1024,
                 "min_reconnect_time": 2,
-            })
+            }
+            if not self.enable_discovery:
+                cfg.update({"enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})
+            self.session.apply_settings(cfg)
         except Exception:
             pass
 
