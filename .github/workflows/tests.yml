@@ -63,6 +63,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "${{ matrix.python }}", cache: pip }
+      - name: Enable loopback aliases for multi-network simulation
+        run: for i in 2 3 4 5 6 7; do sudo ifconfig lo0 alias 127.0.0.$i up; done
       - name: Install dependencies (libtorrent optional if wheel unavailable)
         run: |
           pip install -r requirements.txt || {

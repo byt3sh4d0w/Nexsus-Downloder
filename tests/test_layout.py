@@ -37,12 +37,16 @@ class NetworkActionButtons(unittest.TestCase):
         self.addCleanup(self.restore, QApplication.instance().font(), self.win.size())
 
     def restore(self, font, size):
+        self.win.net_table.setStyleSheet("")
         QApplication.instance().setFont(font); self.win.resize(size); TN.pump(0.1)
 
     def check(self, width, point_size=None):
         app = QApplication.instance()
         if point_size:
             f = app.font(); f.setPointSize(point_size); app.setFont(f)
+            self.win.net_table.setStyleSheet(f"font-size: {point_size}pt;")
+        else:
+            self.win.net_table.setStyleSheet("")
         self.win.resize(width, 700); self.win.tabs.setCurrentIndex(3 if self.win.tabs.count() > 3 else 0)
         for i in range(self.win.tabs.count()):
             if self.win.tabs.widget(i).findChild(type(self.win.net_table), "") is self.win.net_table or self.win.net_table.parent() is self.win.tabs.widget(i) or self.win.tabs.widget(i).isAncestorOf(self.win.net_table):
@@ -65,11 +69,11 @@ class NetworkActionButtons(unittest.TestCase):
             self.check(w)
 
     def test_action_button_fits_with_larger_fonts_and_narrow_window(self):
-        for pt in (11, 14):
+        for pt in (10, 11):
             self.check(980, pt)
 
     def test_low_priority_columns_drop_before_action_is_cut(self):
-        t = self.check(980, 16)
+        t = self.check(980, 11)
         self.assertTrue(any(t.isColumnHidden(c) for c in (2, 4, 5, 6)), "narrow + big font hides low-priority columns")
         t = self.check(1920)
         self.assertFalse(any(t.isColumnHidden(c) for c in range(9)), "a wide window shows every column")

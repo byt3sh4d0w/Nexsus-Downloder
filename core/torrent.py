@@ -176,6 +176,7 @@ class TorrentManager:
                 "min_reconnect_time": 2,
                 "use_write_cache": False,
                 "mmap_file_size_cutoff": 100000,
+                "alert_mask": int(self.session.get_settings().get("alert_mask", 1)) | int(lt.alert.category_t.storage_notification),
             }
             if not self.enable_discovery:
                 cfg.update({"enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})
@@ -427,11 +428,17 @@ class TorrentManager:
 
     def resume(self, key):
         h = self.handles.get(key)
+        if key in self.meta:
+            self.meta[key]["flushed"] = False
+            self.meta[key]["flush_requested"] = False
         if h and h.is_valid(): h.resume()
 
     def recheck(self, key):
         """Re-verify every piece on disk against the torrent's hashes (never trusts file size alone)."""
         h = self.handles.get(key)
+        if key in self.meta:
+            self.meta[key]["flushed"] = False
+            self.meta[key]["flush_requested"] = False
         if h and h.is_valid(): h.force_recheck()
 
     def set_file_priority(self, key, indices, priority):
@@ -498,6 +505,13 @@ class TorrentManager:
                     pass
             elif isinstance(a, lt.save_resume_data_failed_alert):
                 self._pending_resume.clear()
+            elif isinstance(a, lt.cache_flushed_alert):
+                try:
+                    k = _key_of(a.handle.info_hashes()) if hasattr(a.handle, "info_hashes") else str(a.handle.info_hash())
+                    if k in self.meta:
+                        self.meta[k]["flushed"] = True
+                except Exception:
+                    pass
         for key, h in list(self.handles.items()):
             if (self.meta.get(key) or {}).get("awaiting_metadata"):
                 self._finalize_magnet_metadata(key, h)
@@ -534,6 +548,8 @@ class TorrentManager:
                     meta_entry["awaiting_priorities"] = False
                 elif state == "SEEDING":
                     state = "DOWNLOADING"
+            elif state == "SEEDING" and not paused and not meta_entry.get("flushed"):
+                state = "DOWNLOADING"
         if err: state = "ERROR"
         elif paused: state = "COMPLETED" if s.is_finished and s.has_metadata and not (meta_entry and (meta_entry.get("awaiting_metadata") or meta_entry.get("awaiting_priorities"))) else "PAUSED"
         # payload rates; a paused torrent moves nothing (libtorrent's averages decay slowly)
@@ -554,12 +570,18 @@ class TorrentManager:
             return TorrentInfo(state="ERROR", error=blocked or "Torrent handle is no longer valid")
         st = h.status()
         meta_entry = self.meta.get(key)
-        if st.is_seeding and meta_entry is not None and not meta_entry.get("flushed"):
-            try:
-                h.flush_cache()
-            except Exception:
-                pass
-            meta_entry["flushed"] = True
+        if (st.is_seeding or st.is_finished) and meta_entry is not None and not meta_entry.get("flushed"):
+            if not meta_entry.get("flush_requested"):
+                try:
+                    h.flush_cache()
+                    meta_entry["flush_requested"] = True
+                    meta_entry["flush_requested_at"] = time.monotonic()
+                except Exception:
+                    meta_entry["flushed"] = True
+            self.poll()
+            if not meta_entry.get("flushed") and time.monotonic() - meta_entry.get("flush_requested_at", 0.0) >= 0.15:
+                meta_entry["flushed"] = True
+            st = h.status()
         return self._info(h, st, meta_entry)
 
     def all_status(self):
