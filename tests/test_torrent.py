@@ -600,6 +600,8 @@ class EngineFeatureTests(unittest.TestCase):
         m2.session.pause(); m2.session = None
 
     def test_recheck_detects_corruption_and_missing_data(self):
+        # Both fixture seeders share one loopback IP. Key their peer state by endpoint.
+        self.m.session.apply_settings({"allow_multiple_connections_per_ip": True})
         key, h = self.m.add(self.tf, self.dl); self.seeder.peer(h)
         self.assertTrue(wait_for(lambda: self.m.status(key).state == "SEEDING", 30))
         # Take the original peer offline so its cached endpoint cannot repair
@@ -607,6 +609,10 @@ class EngineFeatureTests(unittest.TestCase):
         self.seeder.s.pause()
         self.seeder.s = self.seeder.h = None
         self.seeder = Seeder(self.tf, self.seed_dir, limit=0)
+        self.assertTrue(wait_for(lambda: self.seeder.s.is_listening() and self.seeder.h.status().is_seeding, 5))
+        self.seeder.port = self.seeder.s.listen_port()
+        seed_mask = self.seeder.s.get_settings()["alert_mask"]
+        self.seeder.s.apply_settings({"alert_mask": seed_mask | int(lt.alert.category_t.connect_notification)})
         self.m.pause(key); pump(0.5)
         f = Path(self.dl) / "Pack/b.bin"; data = bytearray(f.read_bytes()); data[100:200] = b"\0" * 100; f.write_bytes(bytes(data))
         self.m.recheck(key)
@@ -631,7 +637,9 @@ class EngineFeatureTests(unittest.TestCase):
 
         repaired = wait_for(repair_complete, 30)
         if not repaired:
-            self.fail(f"Repair stalled: {self.m.status(key)}, engine state {h.status().state}, {self.m.meta[key]}")
+            seed_events = [alert.message() for alert in self.seeder.s.pop_alerts()]
+            self.fail(f"Repair stalled: {self.m.status(key)}, engine state {h.status().state}, "
+                      f"seed port {self.seeder.port}, seed events {seed_events}")
         self.assertEqual(sha_of(f), self.sha["Pack/b.bin"])
         self.m.pause(key); (Path(self.dl) / "Pack/sub/a.bin").unlink(); self.m.recheck(key)       # missing file
         self.assertTrue(wait_for(lambda: self.m.status(key).state != "CHECKING" and self.m.status(key).progress < 100, 20))

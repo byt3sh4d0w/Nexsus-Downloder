@@ -1,7 +1,7 @@
 """Multi-adapter scheduler + HTTP range correctness + reliability, against a real local HTTP server (tests/netsim.py).
 Adapter speeds are caps on each simulated adapter's TOTAL rate. These are loopback simulations: they verify the scheduling and
 HTTP logic, NOT real Wi-Fi/Ethernet hardware (see README, 'Verifying on Windows')."""
-import hashlib, os, sys, tempfile, threading, time, unittest
+import hashlib, os, statistics, sys, tempfile, threading, time, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -121,10 +121,25 @@ class SchedulerPerformance(Base):
         self.assertEqual(j.info.network_mode, "SINGLE-NETWORK"); self.assertLess(dt, 2.5)
 
     def test_two_equal_adapters_add_up(self):
-        s = self.sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
-        j1, t1, ok1 = run(D, s, [A]); self.done(j1, t1, ok1)
-        j2, t2, ok2 = run(D, s, [A, B]); self.done(j2, t2, ok2)
-        self.assertEqual(j2.info.network_mode, "COMBINED"); self.assertLess(t2, t1 * 0.7, (t1, t2))
+        def timed_transfer(adapters):
+            sim = Sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
+            try:
+                job, elapsed, intact = run(D, sim, adapters)
+                self.done(job, elapsed, intact)
+                self.assertEqual(set(job.network_usage()), set(adapters))
+                return elapsed, job.info.network_mode
+            finally:
+                sim.close()
+
+        trials = []
+        for _ in range(3):
+            single, single_mode = timed_transfer([A])
+            combined, combined_mode = timed_transfer([A, B])
+            self.assertEqual(single_mode, "SINGLE-NETWORK")
+            self.assertEqual(combined_mode, "COMBINED")
+            trials.append((single, combined))
+        # Use the median paired ratio so one slow sample does not decide the result.
+        self.assertLess(statistics.median(combined / single for single, combined in trials), 0.7, trials)
 
     def test_strongly_asymmetric_adapters_never_slower_than_the_fastest(self):
         """The v10.4.1 regression: 8 + 1 MB/s took 12.3 s vs 3.3 s for the fast adapter alone."""
