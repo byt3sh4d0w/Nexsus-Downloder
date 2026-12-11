@@ -4,24 +4,19 @@ Thanks for helping. This guide assumes you know basic Python and Git.
 
 ## 1. Get the code and run it
 
-```bash
-git clone <repository URL> && cd nexus-downloader
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python main.py
-```
-
-Use Python 3.12 or 3.13 (the versions the tests cover). Without libtorrent the app still runs, torrent tests are not meaningful.
+Follow the [installation instructions](README.md#installation) for Windows, Linux or macOS. Use Python 3.12 or 3.13, activate the virtual environment, and install the development requirements with `python -m pip install -r requirements-dev.txt`. Keep libtorrent installed for the full regression suite.
 
 ## 2. Run the checks (before every pull request)
 
 ```bash
-python -m compileall -q .
-ruff check .
-QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests          # Windows PowerShell: $env:QT_QPA_PLATFORM="offscreen"
+python -m compileall -q core gui database tests main.py
+python -m ruff check .
+python -m pip check
+python -m unittest discover -s tests -v
+git diff --check
 ```
 
-Run a single module while you work, e.g. `python -m unittest tests.test_ratelimit`. `tests/test_collection_guard.py` fails if a test module stops importing or loses tests, so do not delete or shrink tests to get green. Fix the code instead.
+Set `QT_QPA_PLATFORM=offscreen` for headless runs (`export QT_QPA_PLATFORM=offscreen` on Linux and macOS or `$env:QT_QPA_PLATFORM = 'offscreen'` in PowerShell). Run a single module while you work, for example `python -m unittest tests.test_ratelimit`. `tests/test_collection_guard.py` fails if a test module stops importing or loses tests.
 
 ## 3. Code layout
 
@@ -51,7 +46,7 @@ Bigger picture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 1. Fork, then branch from `main` (`fix/short-name` or `feat/short-name`).
 2. One topic per pull request. Fill in the PR template, including which OS/Python you tested.
-3. CI (compile, lint, tests on Linux) must pass. Windows CI is not available yet; say if you tested on Windows.
+3. The GitHub Actions matrix runs on Python 3.12 and 3.13 on Windows, Linux and macOS. Both Ruff checks and all six test jobs must pass.
 4. Be kind in review, see the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## 6. Reporting bugs

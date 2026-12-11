@@ -4,6 +4,8 @@ PySide6>=6.5
 # HTTP client and underlying connection pool / network backend (core/security.py)
 httpx>=0.25,<1.0
 httpcore>=1.0,<2.0
+# Secure the CA bundle used by HTTPX or other tools in the application environment.
+certifi>=2026.10.19
 
 # Network adapter enumeration / traffic stats (core/network_monitor.py)
 psutil>=5.9

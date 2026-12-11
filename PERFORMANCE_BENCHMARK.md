@@ -18,7 +18,7 @@
 
 *250ms fixed-interval transfer stability (raw `info.done` deltas, not GUI-smoothed): `40+5, 256 MB` `mean=44.78 MB/s`, `std=1.18 MB/s`, `CoV=2.6%` (`n=21`); `8+4+2, 28 MB` `mean=13.67 MB/s`, `std=0.79 MB/s`, `CoV=5.7%` (`n=6`).*
 
-*Note: All trials passed full SHA-256 verification (`disk_w` unchanged at `240/2560/280/300/120 MB` across 5 trials because `.parts/` -> `.merge` writes 2x total bytes by design).*
+All historical trials passed SHA-256. The `disk_w` label used in this earlier sample denotes cumulative process write I/O. See the accounting note below.
 
 ---
 
@@ -29,7 +29,7 @@
   - Increasing `CHUNKS_PER_CONNECTION` from `8` to `16` was tested and **reverted** because doubling `.part` file count on Windows increased per-file handle/AV-scan overhead (`40+5` regressed to `7.74s`, `cpu=24.27s`).
 - **Disk I/O & Merge (`core/downloader.py`):**
   - `Downloader` now uses `256 KiB` unthrottled streaming buffers (`64 KiB` when rate-limited), single-`stat` `_part_size()` lookups, and a reusable `4 MiB` `bytearray`/`memoryview` with `readinto()` and `4 MiB` output buffering in `_merge_parts()`.
-  - `.parts/` + `.merge` was retained rather than replaced with direct positional writes because `test_integrity.DiskSpace`, `test_integrity.PartDirectory`, `test_nexus`, and `core/cleanup.py` require isolated `.part` files until `_check_integrity()` passes. On `40+5 (256 MB)`, the download phase alone reaches `~93%` (`~6.0s`) while the remaining `~0.9s` is the physical `.parts` -> `.merge` copy + `os.replace()`.
+  - In the historical merge-mode measurement, the `40+5 (256 MB)` transfer phase took about `6.0s`, followed by about `0.9s` for the `.parts` to `.merge` copy and publication. Current downloads use positional writes by default and retain the merge path for legacy partial downloads.
 
 ---
 
@@ -65,7 +65,7 @@ The fast adapter alone led in the 8 + 1 case. The shared-uplink case stayed with
 
 Measured on Windows x64 (`Python 3.13.17`, `.venv313`) across 5 trials per scenario (`30/30` transfers passed SHA-256 verification). *Note: simulated loopback adapter throttling only, not physical multi-NIC hardware.*
 
-| Simulated scenario | Payload | Median time | Median throughput | Utilization | CoV | CPU time | Peak RSS | Disk writes |
+| Simulated scenario | Payload | Median time | Median throughput | Utilization | CoV | CPU time | Peak RSS | Process write I/O (5 trials) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Equal adapters (`4 + 4 MB/s`) | 24 MB | 3.22 s | 7.46 MB/s | 93.2% | 0.7% | 4.64 s | 63 MB | 240 MB |
 | Unequal adapters (`8 + 1 MB/s`) | 24 MB | 3.27 s | 7.34 MB/s | 81.6% | 6.8% | 3.98 s | 87 MB | 240 MB |
@@ -74,9 +74,13 @@ Measured on Windows x64 (`Python 3.13.17`, `.venv313`) across 5 trials per scena
 | Six adapters (`6/5/4/3/2/1 MB/s`) | 30 MB | 1.75 s | 17.15 MB/s | 81.7% | 3.8% | 3.86 s | 379 MB | 300 MB |
 | Shared uplink (`2x8 @ 4 MB/s`) | 12 MB | 3.10 s | 3.87 MB/s | 96.6% | 0.5% | 1.86 s | 390 MB | 120 MB |
 
+The process write I/O column records the cumulative change in `psutil.Process().io_counters().write_bytes` over five trials. Windows process counters can include file, network and device I/O. In separate Windows Python 3.12 probes, 1 MiB loopback writes through TCP `sendall()` and an HTTP server's `wfile.write()` each moved the counter by zero bytes. A flushed 1 MiB file write moved it by 1,048,576 bytes. The benchmark totals alone cannot establish a socket/file split or physical disk writes. [Windows I/O counters](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-io_counters) · [Windows process I/O definitions](https://learn.microsoft.com/en-us/previous-versions/aa394323(v=vs.85))
+
+![Five-trial median utilization in the six simulated scenarios](docs/assets/benchmark-utilization.png)
+
 ---
 
 ## Architecture & Rust Evaluation
 
-- **Temporary-File Merge Retention:** `.parts/` + `.merge` was retained rather than replaced with direct positional writes to the final destination because existing integrity, disk-space (`test_integrity.DiskSpace`), and cleanup (`core/cleanup.py`) invariants rely on keeping parts isolated until `_check_integrity()` succeeds and publishing atomically via `os.replace()`.
+- **Zero-Merge Engine Active (with Legacy Fallback):** `Downloader._multi()` delegates by default to `_multi_zeromerge()` (single `.part` positional writes + `.partmap` + atomic `os.replace()`), eliminating the `2x` `.parts/` -> `.merge` file copy. Legacy `.parts/` + `.merge` is retained only as a compatibility fallback via `_use_legacy_merge()` when resuming pre-existing `.parts/` directories.
 - **Rust Evaluation:** Profiling confirms throughput is bounded by network/TLS I/O (`httpx`/`ssl`) and disk writes rather than Python CPU loops; selective Rust integration (`PyO3`/`maturin`) is **not** justified at this stage.

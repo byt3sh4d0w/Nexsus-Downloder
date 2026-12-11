@@ -2,7 +2,7 @@
 
 ## Tests
 - [ ] New/updated test (bug fixes: it failed before the fix)
-- [ ] `python -m compileall -q .`, `ruff check .`, `python -m unittest discover -s tests` pass
+- [ ] Compile, Ruff, `pip check`, and the full test suite pass using the commands in `CONTRIBUTING.md`
 - Tested on (OS + Python):
 
 ## Checklist

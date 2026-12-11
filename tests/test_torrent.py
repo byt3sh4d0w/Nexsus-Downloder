@@ -602,15 +602,34 @@ class EngineFeatureTests(unittest.TestCase):
     def test_recheck_detects_corruption_and_missing_data(self):
         key, h = self.m.add(self.tf, self.dl); self.seeder.peer(h)
         self.assertTrue(wait_for(lambda: self.m.status(key).state == "SEEDING", 30))
+        # Take the original peer offline so its cached endpoint cannot repair
+        # the piece. The fixture will explicitly connect to a fresh endpoint.
+        self.seeder.s.pause()
+        self.seeder.s = self.seeder.h = None
+        self.seeder = Seeder(self.tf, self.seed_dir, limit=0)
         self.m.pause(key); pump(0.5)
         f = Path(self.dl) / "Pack/b.bin"; data = bytearray(f.read_bytes()); data[100:200] = b"\0" * 100; f.write_bytes(bytes(data))
         self.m.recheck(key)
         self.assertTrue(wait_for(lambda: self.m.status(key).state != "CHECKING" and self.m.status(key).progress < 100, 20), "hash check finds the bad piece")
         self.assertLess(self.m.status(key).done, 1_500_000)
         self.m.resume(key)
-        self.assertTrue(wait_for(lambda: not self.m.is_paused(key), 5))
-        self.seeder.peer(h)
-        repaired = wait_for(lambda: self.m.status(key).state == "SEEDING" and self.m.status(key).progress == 100, 30)
+        reconnect_interval = self.m.session.get_settings()["min_reconnect_time"]
+        next_connect = 0.0
+
+        def repair_complete():
+            nonlocal next_connect
+            status = self.m.status(key)
+            if status.state == "SEEDING":
+                return status.progress == 100
+            now = time.monotonic()
+            if status.state == "DOWNLOADING" and not status.peers and now >= next_connect:
+                # Discovery is disabled, so this fixture supplies its peer
+                # after checking and repeats a dropped connection attempt.
+                self.seeder.peer(h)
+                next_connect = now + reconnect_interval
+            return False
+
+        repaired = wait_for(repair_complete, 30)
         if not repaired:
             self.fail(f"Repair stalled: {self.m.status(key)}, engine state {h.status().state}, {self.m.meta[key]}")
         self.assertEqual(sha_of(f), self.sha["Pack/b.bin"])

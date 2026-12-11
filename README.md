@@ -4,9 +4,9 @@
 
 # Nexus Downloader
 
-**A fast, resumable desktop download manager for Windows, with multi-connection HTTP/HTTPS, optional multi-network downloads and built-in BitTorrent.**
+**A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![Python](https://img.shields.io/badge/python-3.13%20verified-3776ab) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
+![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
 
 [Install](#installation) · [Usage](#usage-guide) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -14,7 +14,7 @@
 
 </div>
 
-> **Platform status.** Built for Windows (it ships `run_nexus.bat`). The gallery was captured on Linux with Qt’s offscreen renderer. The [v10.5 test notes](docs/TEST_RESULTS.md) record Windows offscreen runs and known failures. Real-display DPI scaling and multi-adapter hardware remain unverified.
+> GitHub Actions tests Python 3.12 and 3.13 on Windows, Linux and macOS. The gallery was captured on Linux with Qt’s offscreen renderer. See the [verification report](FINAL_VERIFICATION_REPORT.md) for results and platform limits.
 
 ## About the project
 
@@ -24,7 +24,7 @@ Its main strengths, all present in the source:
 
 - **Safe by construction for the common cases:** certificates are always verified, HTTPS links are never followed onto plain HTTP, remote file names are reduced to one safe path component, and a file only receives its final name once it is complete.
 - **Real resume:** part files are reused only when the range layout and the remote file version still match.
-- **Optional multi-network downloading:** one download can be split into byte ranges that are fetched through different network adapters and merged afterwards (see the limits below).
+- **Optional multi-network downloading:** different adapters can fetch byte ranges of the same file (see the limits below).
 - **No hidden services:** no account, no update check, no analytics.
 
 ## Features
@@ -39,7 +39,7 @@ Its main strengths, all present in the source:
 - Real file name taken from `Content-Disposition` or the URL; `Content-MD5` verified when the server sends it.
 
 **Multi-connection downloading**
-- Files with byte-range support are cut into 0.5–16 MiB ranges that workers pull from one shared queue, then merged and size-checked.
+- For servers that support byte ranges, workers fetch 0.5–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
 - If a server's range answers cannot be trusted, the download falls back to one sequential stream. The engine validates `206` and `Content-Range` and sends `If-Range` when it has a remote validator to avoid mixing file versions.
 
 **Multi-network**
@@ -93,16 +93,15 @@ flowchart TD
   H --> I{Ranges supported<br/>and file larger than 512 KiB?}
   I -- yes --> J[Split into 0.5-16 MiB ranges<br/>workers claim from one queue]
   I -- no --> K[One sequential stream to .part]
-  J --> L[Range parts written to .parts folder]
-  L --> M[Merge into .merge, check size]
-  K --> N[.part complete, check size]
-  M --> O{Content-MD5 sent?}
-  N --> O
-  O -- mismatch --> P[Error, nothing promoted]
-  O -- ok or absent --> Q[os.replace to final name, status COMPLETED]
+  J --> L[Write each range at its offset in .part]
+  L --> N[Check the staged size and any available digests]
+  K --> N
+  N --> O{Checks pass?}
+  O -- no --> P[Report error and keep final path unpublished]
+  O -- yes --> Q[Publish atomically, mark COMPLETED]
 ```
 
-Progress and speed are measured inside the download threads and handed to the GUI through callbacks; the GUI refreshes on Qt timers and never touches the network itself. Stop and pause close live responses so a blocked read wakes immediately. Resume state is the `.parts` folder plus a `layout.txt` that records size, range plan and the remote ETag/Last-Modified; on restart, parts are reused only if all of that still matches.
+Download workers send progress to the Qt interface. Pause suspends the transfer. Stop interrupts live HTTP responses and a queued restart waits for the old worker to exit. The default range engine stores resume state in `.partmap` alongside `.part`. The older `.parts` layout remains readable for compatible partial downloads.
 
 ![Architecture overview showing GUI, engines, local storage and internet](docs/assets/architecture.png)
 
@@ -127,7 +126,7 @@ Run the loopback benchmark with `python tests/bench_multinet.py 3` or the schedu
 
 | Technology | Role (from the source) |
 |---|---|
-| Python 3.13 (verified; 3.12 appears in CI config but was not run here) | Language |
+| Python 3.12 and 3.13 | Language |
 | PySide6 (Qt for Python) | Desktop GUI, timers, signals |
 | httpx (with httpcore, h11, certifi) | HTTP/HTTPS client: TLS verification, redirects, ranges, source binding |
 | psutil | Adapter list, addresses, interface counters |
@@ -135,7 +134,7 @@ Run the loopback benchmark with `python tests/bench_multinet.py 3` or the schedu
 | SQLite (`sqlite3`) | History, queue and torrent records (`downloads.db`) |
 | `unittest` | Test framework; local mock HTTP servers and simulated adapters |
 | Ruff | Lint (syntax and undefined-name rules only) |
-| GitHub Actions | `tests.yml` and `lint.yml` workflows (configured; not run by the author of this document) |
+| GitHub Actions | Six OS/Python test combinations and Ruff |
 
 ## Architecture
 
@@ -156,26 +155,33 @@ docs/                assets, diagrams, interactive workflow page
 
 ## Installation
 
-**Requirements:** Windows is the target platform. Python 3.13 was used for all verification (the batch file asks for 3.10+, which was not tested). libtorrent installs from a wheel only for some Python versions; without it everything except torrents works.
+Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 
-```bat
-:: easiest: double-click run_nexus.bat (creates .venv, installs requirements, starts the app)
+**Windows (PowerShell)**
+
+Run `.\run_nexus.bat` if `python --version` reports 3.12 or 3.13, or select the version explicitly with the manual setup.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-Manual setup:
+**Linux and macOS**
+
+Run `PYTHON=python3.13 bash run_nexus.sh` or set up the environment manually. On Debian or Ubuntu, install `libxcb-cursor0` if Qt reports an `xcb` plugin error.
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate          # Windows;  source .venv/bin/activate on Linux
-python -m pip install -r requirements.txt
-python main.py
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
-Configuration: no environment variables are required. Settings live in `~/NexusDownloader/settings.json` and the database in `~/NexusDownloader/downloads.db`. Linux and macOS are not supported targets; the Linux run used for testing needs `QT_QPA_PLATFORM=offscreen` for headless use.
+Use `3.12` in the first command if that is the version you installed. After updating an existing checkout, rerun the `pip install -r requirements.txt` step inside its virtual environment to refresh dependencies. Nexus stores settings and history under `~/NexusDownloader`. See [troubleshooting](TROUBLESHOOTING.md) for installation and recovery help.
 
 ## Usage guide
 
-1. **Start** with `run_nexus.bat` or `python main.py`.
+1. **Start** with the launcher or the manual command for your platform.
 2. **Add a download:** *Add Download* (Ctrl+N) or drop a link on the window. The dialog suggests the real file name; choose a folder and the number of connections.
 3. **Start, pause, resume, cancel:** use the row buttons or the **⋯** menu. Downloads start automatically unless you turn that off in Settings.
 4. **Read the table:** *Progress* is completed bytes, *Speed* is Nexus's transfer rate, *ETA* is estimated from the recent rate.
@@ -192,25 +198,32 @@ Configuration: no environment variables are required. Settings live in `~/NexusD
 
 ## Security and privacy
 
-A review of an earlier snapshot is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md), the threat model in [SECURITY_MODEL.md](SECURITY_MODEL.md), and the commands and results in [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md). Summary:
+A review of an earlier snapshot is in [SECURITY_AUDIT.md](SECURITY_AUDIT.md). The current verification report records the dependency audit. [Threat model](SECURITY_MODEL.md) · [Security test results](SECURITY_TEST_RESULTS.md) · [Verification report](FINAL_VERIFICATION_REPORT.md)
 
 - **Controls:** TLS verified, http/https only, HTTPS never followed to HTTP, safe file names, no overwrite without consent, complete files only under the final name, parameterised SQL, nothing executed automatically, no administrator rights.
-- **Two defects found and fixed in this review:** a plain-HTTP request was sent before an HTTPS→HTTP redirect was refused, and the optional Windows Defender scan could treat a crafted file name as script text (the Windows part is not yet run on Windows).
 - **What leaves your machine:** the URLs you download, a TCP connection to `www.gstatic.com:443` from each enabled adapter every few seconds (cannot be switched off), and torrent traffic. There is no telemetry or update check.
-- **Honest limits:** downloads are only integrity-checked if the server sends `Content-MD5`; torrents expose your IP, listen on all interfaces and use libtorrent defaults (DHT, local discovery, UPnP); a verified torrent can still be malware; local history is stored unencrypted. The application is **not** security-certified.
+- **Limits:** the HTTP engine checks file size when known and verifies a digest when supplied by the caller (SHA-256) or server (`Content-MD5`). Torrent peers can see your IP, and a torrent hash only verifies the bytes match the metadata. Local history is stored unencrypted.
 
 Report problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## Testing and quality
 
 - Framework: `unittest`, with local HTTP servers, a simulated adapter layer and Qt's offscreen platform.
-- The earlier documented snapshot recorded **251 tests in 16 modules, 0 failures and 0 skips** on headless Linux with Python 3.13.16. See the [v10.5 test notes](docs/TEST_RESULTS.md) for the separately recorded Windows results and outstanding failures.
+- The stabilized suite contains **274 tests**. The [verification report](FINAL_VERIFICATION_REPORT.md) records the Python and OS matrix, crash-recovery results, and regression checks.
 - Covers the HTTP engine, ranges and resume, the scheduler and simulated multi-adapter runs, torrent flows, integrity, database recovery, theming, responsive layout of every page and dialog, and the security regressions.
 - Real display DPI scaling, multi-adapter hardware and torrent swarms remain unverified.
 
 ```bash
 QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v
 ```
+
+PowerShell users can run `$env:QT_QPA_PLATFORM = 'offscreen'` before the test command. See [CONTRIBUTING.md](CONTRIBUTING.md) for lint and pull request instructions.
+
+### Simulated network benchmark
+
+![Bar chart of median utilization across six simulated network scenarios, ranging from 81.6% to 96.6%](docs/assets/benchmark-utilization.png)
+
+All 30 transfers passed SHA-256 verification in the five-trial Windows loopback benchmark. See the [benchmark report](PERFORMANCE_BENCHMARK.md) for throughput, payload sizes and measurement limits.
 
 ## Project structure
 
@@ -234,7 +247,7 @@ Nexus-Downloader/
 
 ## Roadmap
 
-Only items already recorded in [ROADMAP.md](ROADMAP.md): Windows verification of the full test suite; a user-supplied SHA-256 field; per-adapter throughput that also covers single-connection jobs; Windows + Linux CI; packaged builds after per-OS verification. From the security review: switches for the connectivity probe and for torrent DHT/UPnP/interface binding, and hash-locked dependencies.
+See the [roadmap](ROADMAP.md) for remaining work, including packaged builds, display and hardware verification, and per-adapter measurements for single-connection downloads.
 
 ## FAQ
 
@@ -248,7 +261,7 @@ Only items already recorded in [ROADMAP.md](ROADMAP.md): Windows verification of
 
 **Is a torrent that finishes "verified" safe?** No. Verification means the data matches what the publisher shared.
 
-**What are `.part` and `.parts`?** Temporary files next to the destination; they are what resume uses. Removing a download removes only files Nexus created.
+**What are `.part`, `.partmap` and `.parts`?** Nexus uses these temporary files or directories next to the destination to resume interrupted downloads.
 
 **Where is my data?** `~/NexusDownloader` (settings, database, torrent cache).
 

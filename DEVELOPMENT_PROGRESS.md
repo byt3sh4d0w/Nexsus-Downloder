@@ -35,3 +35,10 @@
 - Modernized `.github/workflows/tests.yml` and `.github/workflows/lint.yml` in commit `d09fdac` from `actions/checkout@v4` / `actions/setup-python@v5` to `actions/checkout@v5` / `actions/setup-python@v6` (Node.js 24), resolving Node.js 20 deprecation warnings.
 - Verified hosted CI on `d09fdac`: standalone `lint` ([48715685230](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48715685230)) and all 7 jobs in the matrix workflow ([48715685229 attempt 2](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48715685229/attempts/2)) passed (`windows 3.12/3.13`, `linux 3.12/3.13`, `macos 3.12/3.13`, `lint`). *(Note: attempt 1 of `48715685229` had one intermittent local-peer reconnect stall in `test_recheck_detects_corruption_and_missing_data` on `windows (3.12)`; attempt 2 passed.)*
 - Audited branches: `origin/main` (`2cf91b3`) and `origin/nexus-fixed-upload` (`3ad8bda`) have `0` unique commits relative to `HEAD`, and `git merge-tree --write-tree origin/main HEAD` exits `0` with no conflicts.
+
+## PR #3 reliability and audit follow-up
+
+- Used the failing GitHub job log and fault injection to reproduce the one-shot torrent fixture's stalled repair. The fixture now reconnects to a fresh loopback seeder after checking, retries within the existing deadline and verifies the repaired file's SHA-256. The runtime torrent engine and throughput assertions are unchanged.
+- Audited both local runtime dependency sets with an isolated `pip-audit`. Raised the Certifi floor in response to one upstream advisory and rescanned the updated Python 3.12 environment. The verification report records scope and limitations.
+- Updated installation, testing, troubleshooting and unreleased notes. Graphed the six recorded simulated benchmark medians and corrected the cumulative Windows write I/O label after a separate file/socket probe.
+- Passed 10 focused repeats, all 61 torrent tests, and all 274 local tests on each of Windows Python 3.12.10 and 3.13.17. Both full suites included forced-kill and damaged-partmap recovery.
