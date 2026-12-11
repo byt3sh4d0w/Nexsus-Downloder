@@ -2,9 +2,9 @@
 "Location") shrinks first, then the DROP_ORDER columns disappear. The key columns (name, address, status, Action button) are never
 hidden or clipped. A horizontal scrollbar only appears when even that cannot fit (very large fonts / tiny windows)."""
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QHeaderView, QTableWidget
+from PySide6.QtWidgets import QHeaderView, QStyledItemDelegate, QTableWidget
 
-PAD = 12          # the theme's `QTableWidget::item` padding (10 px each side) also shrinks cell widgets: that clipped the Action button
+PAD = 12
 
 C_NET, C_IP, C_LINK, C_INET, C_LAT, C_SPEED, C_USED, C_STATE, C_ACT = range(9)
 
@@ -60,15 +60,27 @@ class FitTable(QTableWidget):
             self.fit()
 
 
+class ActionCellDelegate(QStyledItemDelegate):
+    def updateEditorGeometry(self, editor, option, index):
+        # Give the button wrapper the full cell. Its layout owns the button margins.
+        editor.setGeometry(option.rect)
+
+
 class NetworkTable(FitTable):
     HEADERS = ("Network", "Local IP", "Link", "Internet", "Latency", "Speed", "Used", "State", "Action")
     NAME, FLEX, DROP_ORDER = C_NET, C_USED, (C_LINK, C_SPEED, C_LAT, C_USED)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setItemDelegateForColumn(C_ACT, ActionCellDelegate(self))
 
     def widths(self):
         fm = self.fontMetrics(); ch = max(6, fm.horizontalAdvance("0"))
         inet_w = fm.horizontalAdvance("No Internet") + 10 + PAD
         state_w = fm.horizontalAdvance("Disabled") + 10 + PAD
-        act_w = max(84, fm.horizontalAdvance("Disable") + 24) + 8 + PAD
+        action_cells = (self.cellWidget(row, C_ACT) for row in range(self.rowCount()))
+        action_width = max((cell.sizeHint().width() for cell in action_cells if cell is not None), default=0)
+        act_w = max(action_width + int(self.showGrid()), self.horizontalHeader().sectionSizeHint(C_ACT))
         ip_w = fm.horizontalAdvance("192.168.1.1") + PAD
         fixed = {C_IP: ip_w, C_LINK: ch * 9 + PAD, C_LAT: ch * 6 + PAD, C_SPEED: ch * 9 + PAD,
                  C_INET: inet_w, C_STATE: state_w, C_ACT: act_w}

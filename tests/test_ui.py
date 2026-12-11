@@ -310,14 +310,21 @@ class UiTests(unittest.TestCase):
     def test_progress_animation_is_real_and_converges(self):
         w = self.win; t = w.table
         rid, _ = self.add("anim.bin", "DOWNLOADING", 100, 10)
-        it = t._items[rid][C_PROG]; R_SHOWN, R_PCT = TN.M.__dict__.get("R_SHOWN"), None
-        from gui.download_table import R_SHOWN as SH, R_PCT as PC
-        t.set_progress(rid, 80)
+        it = t._items[rid][C_PROG]
+        from gui.download_table import R_SHOWN
+
         seen = []
-        end = time.time() + 0.6
-        while time.time() < end:
-            TN.APP.processEvents(); seen.append(float(it.data(SH))); time.sleep(0.01)
-        self.assertEqual(seen[-1], 80.0)
+
+        def record_step(item):
+            if item is it:
+                seen.append(float(it.data(R_SHOWN)))
+
+        t.itemChanged.connect(record_step)
+        try:
+            t.set_progress(rid, 80)
+            self.assertTrue(wait_for(lambda: it.data(R_SHOWN) == 80.0, timeout=2), "animation did not converge")
+        finally:
+            t.itemChanged.disconnect(record_step)
         self.assertTrue(all(b >= a - 1e-9 for a, b in zip(seen, seen[1:])), "monotonic, never overshoots")
         self.assertLessEqual(max(seen), 80.0)
         self.assertGreater(len({round(x, 1) for x in seen}), 3, "must ease through intermediate values")

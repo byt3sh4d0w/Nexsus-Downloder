@@ -431,6 +431,7 @@ class TorrentManager:
         if key in self.meta:
             self.meta[key]["flushed"] = False
             self.meta[key]["flush_requested"] = False
+            self.meta[key].pop("flush_error", None)
         if h and h.is_valid(): h.resume()
 
     def recheck(self, key):
@@ -439,6 +440,7 @@ class TorrentManager:
         if key in self.meta:
             self.meta[key]["flushed"] = False
             self.meta[key]["flush_requested"] = False
+            self.meta[key].pop("flush_error", None)
         if h and h.is_valid(): h.force_recheck()
 
     def set_file_priority(self, key, indices, priority):
@@ -506,12 +508,11 @@ class TorrentManager:
             elif isinstance(a, lt.save_resume_data_failed_alert):
                 self._pending_resume.clear()
             elif isinstance(a, lt.cache_flushed_alert):
-                try:
-                    k = _key_of(a.handle.info_hashes()) if hasattr(a.handle, "info_hashes") else str(a.handle.info_hash())
-                    if k in self.meta:
-                        self.meta[k]["flushed"] = True
-                except Exception:
-                    pass
+                for key, handle in self.handles.items():
+                    entry = self.meta[key]
+                    if entry.get("flush_requested") and not entry.get("flushed") and a.handle == handle:
+                        entry["flushed"] = True
+                        break
         for key, h in list(self.handles.items()):
             if (self.meta.get(key) or {}).get("awaiting_metadata"):
                 self._finalize_magnet_metadata(key, h)
@@ -541,6 +542,7 @@ class TorrentManager:
         paused = bool(s.flags & lt.torrent_flags.paused)
         total = int(s.total_wanted or 0); done = int(s.total_wanted_done or 0)
         if meta_entry:
+            err = err or meta_entry.get("flush_error", "")
             if meta_entry.get("awaiting_metadata"):
                 state = "METADATA"
             elif meta_entry.get("awaiting_priorities"):
@@ -548,10 +550,10 @@ class TorrentManager:
                     meta_entry["awaiting_priorities"] = False
                 elif state == "SEEDING":
                     state = "DOWNLOADING"
-            elif state == "SEEDING" and not paused and not meta_entry.get("flushed"):
+            if state == "SEEDING" and not meta_entry.get("flushed"):
                 state = "DOWNLOADING"
         if err: state = "ERROR"
-        elif paused: state = "COMPLETED" if s.is_finished and s.has_metadata and not (meta_entry and (meta_entry.get("awaiting_metadata") or meta_entry.get("awaiting_priorities"))) else "PAUSED"
+        elif paused: state = "COMPLETED" if state == "SEEDING" and s.is_finished and s.has_metadata else "PAUSED"
         # payload rates; a paused torrent moves nothing (libtorrent's averages decay slowly)
         rate = 0.0 if paused else float(s.download_payload_rate or 0)
         eta = int((total - done) / rate) if state == "DOWNLOADING" and rate > 0 and total > done else -1
@@ -570,17 +572,17 @@ class TorrentManager:
             return TorrentInfo(state="ERROR", error=blocked or "Torrent handle is no longer valid")
         st = h.status()
         meta_entry = self.meta.get(key)
-        if (st.is_seeding or st.is_finished) and meta_entry is not None and not meta_entry.get("flushed"):
+        if (st.is_seeding or st.is_finished) and meta_entry is not None and not (
+            meta_entry.get("flushed") or meta_entry.get("flush_error") or meta_entry.get("awaiting_metadata")
+            or (meta_entry.get("awaiting_priorities") and not st.total_wanted)
+        ):
             if not meta_entry.get("flush_requested"):
                 try:
                     h.flush_cache()
                     meta_entry["flush_requested"] = True
-                    meta_entry["flush_requested_at"] = time.monotonic()
-                except Exception:
-                    meta_entry["flushed"] = True
+                except RuntimeError as exc:
+                    meta_entry["flush_error"] = f"Could not flush torrent files: {exc}"
             self.poll()
-            if not meta_entry.get("flushed") and time.monotonic() - meta_entry.get("flush_requested_at", 0.0) >= 0.15:
-                meta_entry["flushed"] = True
             st = h.status()
         return self._info(h, st, meta_entry)
 

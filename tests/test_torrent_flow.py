@@ -235,9 +235,26 @@ class TorrentWindowFlowTests(unittest.TestCase):
         self.win.add_torrent_source(self.tf, self.dl); self.assertEqual((len(self.win.torrent_manager.handles), self.win.db.all_torrents()), (0, []))
 
     def test_use_existing_file_is_verified_not_redownloaded(self):
-        self.put("Pack/b.bin", (Path(self.seed_dir) / "Pack/b.bin").read_bytes()); self.reply = ("use", False, False)
-        self.win.add_torrent_source(self.tf, self.dl)                                                               # no peers -> nothing can download; only the check can set 'done'
-        self.assertTrue(wait_for(lambda: {f["path"]: f["done"] for f in self.win.torrent_manager.files(self.key)}.get("Pack/b.bin") == 15 * 32768, 15), "all whole pieces of the existing file verified (the 16th straddles c.bin, which is absent)")
+        path = "Pack/b.bin"
+        self.put(path, (Path(self.seed_dir) / path).read_bytes())
+        self.reply = ("use", False, False)
+        info = lt.torrent_info(self.tf)
+        storage = info.files()
+        index = next(f.index for f in T.meta_of(info).files if f.path == path)
+        offset = storage.file_offset(index)
+        end = offset + storage.file_size(index)
+        piece_length = info.piece_length()
+        # The fixture's on-disk traversal order can put b.bin at either edge or in the middle.
+        first_whole_piece = ((offset + piece_length - 1) // piece_length) * piece_length
+        last_whole_end = end if end == info.total_size() else (end // piece_length) * piece_length
+        verified = last_whole_end - first_whole_piece
+        self.assertGreater(verified, 0)
+
+        self.win.add_torrent_source(self.tf, self.dl)  # With no peers, progress can only come from verification.
+        manager = self.win.torrent_manager
+        self.assertTrue(wait_for(
+            lambda: {f["path"]: f["done"] for f in manager.files(self.key)}.get(path) == verified, 15,
+        ), f"expected {verified} bytes in pieces fully covered by the existing file")
         self.assertEqual({f["path"]: f["done"] for f in self.win.torrent_manager.files(self.key)}["Pack/c.bin"], 0)
 
     def test_remember_and_apply_to_rest(self):
@@ -285,8 +302,13 @@ class TorrentWindowFlowTests(unittest.TestCase):
         self.assertNotEqual(panel.progress.values["ETA"].text(), "N/A"); self.assertGreaterEqual(panel.peers.rowCount(), 1); self.assertTrue(any("127.0.0.1" in panel.peers.item(r, 0).text() for r in range(panel.peers.rowCount())))
         self.assertEqual(panel.trackers.rowCount(), 0)
         sel = next(f for f in w.torrent_manager.files(self.key) if f["path"].endswith("c.bin"))
-        panel.priorityRequested.emit(self.key, [sel["index"]], 0); w._torrent_tick()
-        self.assertEqual({f["path"]: f["priority"] for f in w.torrent_manager.files(self.key)}["Pack/c.bin"], 0); self.assertEqual(panel.details.values["Selected files"].text(), "2")
+        panel.priorityRequested.emit(self.key, [sel["index"]], 0)
+        self.assertTrue(wait_for(
+            lambda: next(f["priority"] for f in w.torrent_manager.files(self.key) if f["index"] == sel["index"]) == 0,
+            5,
+        ), "libtorrent did not apply the requested file priority")
+        w._torrent_tick()
+        self.assertEqual(panel.details.values["Selected files"].text(), "2")
         panel.closed.emit(); self.assertFalse(panel.isVisibleTo(w.torrent_page))
 
     def test_details_for_magnet_without_metadata_say_na_not_fake_values(self):

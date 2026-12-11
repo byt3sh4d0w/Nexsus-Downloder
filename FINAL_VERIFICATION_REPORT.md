@@ -46,6 +46,15 @@
 
 ## Remaining Limitations & Platform Notes
 
-- **GitHub Push / CI Execution:** Local `git push` could not run non-interactively because no GitHub credentials or SSH keys are stored on this host (`GCM_INTERACTIVE=never` returned `fatal: Cannot prompt because user interactivity has been disabled`). Consequently, the updated `.github/workflows/tests.yml` (Linux/Windows/macOS Python 3.12 & 3.13 matrix) has not yet executed on GitHub-hosted runners.
+- **Historical GitHub CI:** The six-job platform matrix ran on GitHub by commit `c726a2e`. The CI result recorded above is for that commit.
 - **Physical Multi-NIC Aggregation:** All multi-network benchmarks and tests use simulated loopback adapters (`127.0.0.2`..`127.0.0.7` in `tests/netsim.py`) rather than multiple physical WAN uplinks.
 - **macOS `libtorrent`:** PyPI `libtorrent` wheel availability varies by macOS architecture/Python version; `.github/workflows/tests.yml` and `run_nexus.sh` fall back to core HTTP/UI functionality when `libtorrent` is unavailable.
+
+## CI investigation on December 11, 2026
+
+- The last `main` lint run reported 11 Ruff errors in the damaged `tests/test_torrent.py`. The development branch already has the restored file. [Main lint logs](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/47127563275)
+- At development commit `7f8233a`, both lint jobs passed. Each Linux job had 3 test failures and each Windows job had 6. macOS Python 3.12 had 20 failures and 23 errors, and macOS Python 3.13 had 19 failures and 23 errors. All six jobs installed libtorrent 2.1.3 and started the integration suite. [Test matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48312682244) · [Lint workflow](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48312682147)
+- The local patch addresses the undersized Qt Action column, file-order-dependent torrent verification, macOS fixtures reached through the `/var` symlink, cancellation of blocked HTTP reads, and torrent completion reported before the disk flush alert. The file-priority and animation tests now wait for the updates they verify.
+- Windows Python 3.13.17 passed the 266-test CI command in 630.031 seconds and all 5 responsive tests in 19.300 seconds using Qt offscreen. The updated file-priority test passed separately on both installed Python versions. Windows Python 3.12.10 passed 14 distinct focused tests, including both zero-merge recovery cases. No failures or skips in these runs.
+- Ruff, `pip check`, `compileall`, and `git diff --check` passed locally.
+- The updated patch still needs a hosted matrix run. The macOS Python 3.12 simulated equal-adapter throughput check also needs verification on a macOS runner.

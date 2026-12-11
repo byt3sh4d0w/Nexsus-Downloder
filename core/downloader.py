@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import time
 import threading
 from dataclasses import dataclass, field
@@ -239,25 +240,33 @@ class Downloader:
         self._pause.set()
         self.info.status = "STOPPED"
         self.info.speed = 0.0
-        # Close open responses so a worker blocked in a socket read wakes up
-        # now instead of after the read timeout.
+        # Interrupt blocked reads before waiting for the workers.
         with self._live_lock:
             live = list(self._live)
         for r in live:
-            try:
-                r.close()
-            except Exception:
-                pass
+            self._interrupt_response(r)
         self._emit(force=True)
+
+    @staticmethod
+    def _interrupt_response(response):
+        stream = response.extensions.get("network_stream")
+        sock = stream.get_extra_info("socket") if stream is not None else None
+        if sock is not None:
+            try:
+                # Closing alone can leave recv() blocked on some platforms.
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # The worker may have closed the socket in the meantime.
+        try:
+            response.close()
+        except (OSError, httpx.HTTPError):
+            pass  # The worker can also be closing the stream.
 
     def _track(self, r):
         with self._live_lock:
             self._live.add(r)
         if self._stop.is_set():       # stop() raced with this response opening
-            try:
-                r.close()
-            except Exception:
-                pass
+            self._interrupt_response(r)
 
     def _untrack(self, r):
         with self._live_lock:

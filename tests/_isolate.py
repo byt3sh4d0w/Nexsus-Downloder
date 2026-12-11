@@ -8,6 +8,10 @@ and settings.json.
 import os
 import tempfile
 
+# On macOS the runner's temp directory can be exposed through /var, a symlink.
+# Use its canonical path for fixtures that exercise the no-symlink destination policy.
+tempfile.tempdir = os.path.realpath(tempfile.gettempdir())
+
 if "NEXUS_TEST_HOME" not in os.environ:
     _home = tempfile.mkdtemp(prefix="nexus_home_")
     os.environ.update(NEXUS_TEST_HOME=_home, HOME=_home, USERPROFILE=_home)

@@ -40,11 +40,12 @@ class NetworkActionButtons(unittest.TestCase):
         self.win.net_table.setStyleSheet("")
         QApplication.instance().setFont(font); self.win.resize(size); TN.pump(0.1)
 
-    def check(self, width, point_size=None):
+    def check(self, width, point_size=None, action_style="", force_drop=False):
         app = QApplication.instance()
         if point_size:
             f = app.font(); f.setPointSize(point_size); app.setFont(f)
-            self.win.net_table.setStyleSheet(f"font-size: {point_size}pt;")
+            style = f"font-size: {point_size}pt;"
+            self.win.net_table.setStyleSheet(f"* {{ {style} }} {action_style}" if action_style else style)
         else:
             self.win.net_table.setStyleSheet("")
         self.win.resize(width, 700); self.win.tabs.setCurrentIndex(3 if self.win.tabs.count() > 3 else 0)
@@ -54,6 +55,10 @@ class NetworkActionButtons(unittest.TestCase):
         self.win._apply_network_update([info("Ethernet 2", True), info("Wi-Fi", False)], True)
         TN.pump(0.3)
         t = self.win.net_table
+        if force_drop:
+            fixed, name_min, _, flex_min, _ = t.widths()
+            t.setFixedWidth(sum(fixed.values()) + name_min + flex_min - fixed[2] // 2)
+            TN.pump(0.1)
         self.assertFalse(t.isColumnHidden(ACTION), "the Action column itself is never dropped")
         right = t.columnViewportPosition(ACTION) + t.columnWidth(ACTION)
         self.assertLessEqual(right, t.viewport().width(), f"Action column inside the visible area at width {width}")
@@ -72,9 +77,18 @@ class NetworkActionButtons(unittest.TestCase):
         for pt in (10, 11):
             self.check(980, pt)
 
+    def test_action_column_fits_the_styled_button(self):
+        self.check(1366, 11, "QPushButton#netRowAction { padding-left: 70px; padding-right: 70px; }")
+
     def test_low_priority_columns_drop_before_action_is_cut(self):
-        t = self.check(980, 11)
-        self.assertTrue(any(t.isColumnHidden(c) for c in (2, 4, 5, 6)), "narrow + big font hides low-priority columns")
+        t = self.win.net_table
+        original_limits = t.minimumWidth(), t.maximumWidth()
+        try:
+            self.check(980, 11, force_drop=True)
+            self.assertTrue(t.isColumnHidden(2), "the Link column drops first")
+        finally:
+            t.setMinimumWidth(original_limits[0])
+            t.setMaximumWidth(original_limits[1])
         t = self.check(1920)
         self.assertFalse(any(t.isColumnHidden(c) for c in range(9)), "a wide window shows every column")
 

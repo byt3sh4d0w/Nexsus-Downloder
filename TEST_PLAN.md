@@ -18,7 +18,8 @@ Verify correctness, recoverability, network scheduling, UI responsiveness, persi
 - Local HTTP server: HEAD/GET, valid ranges, ignored ranges, malformed ranges, 416, truncated responses, redirects, changed ETag/Last-Modified, retry/resume, cancellation, server errors, and non-range fallback.
 - File integrity: expected size and SHA-256; no overlapping/corrupt chunks.
 - Multi-network simulation through `tests/netsim.py`: equal, asymmetric, multiple, unstable, disconnect/recovery, shared-uplink cap, and throughput changes.
-- Torrent tests with local fixtures/seeder when libtorrent is installed.
+- Torrent tests with local fixtures and a seeder when libtorrent is installed. Use a canonical temporary root for fixtures and derive expected whole pieces from the generated torrent's file offsets.
+- HTTP cancellation while a local server holds the response body open, with the worker required to exit before the server resumes.
 - Database/settings persistence across application restart.
 
 ### Qt GUI tests

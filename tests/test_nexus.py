@@ -275,6 +275,52 @@ class DownloaderTests(unittest.TestCase):
         t = time.time(); ok = cleanup.stop_job(j, 5.0)
         self.assertTrue(ok); self.assertLess(time.time() - t, 3.0)
 
+    def test03c_stop_interrupts_the_body_read_before_the_server_resumes(self):
+        release = threading.Event()
+        reading = threading.Event()
+        j = Downloader(self.srv.url(), self.path, connections=1)
+
+        def stall_body(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Length", str(len(BLOB)))
+            handler.end_headers()
+            release.wait(10)
+            handler.close_connection = True
+
+        def track(response):
+            stream = response.extensions["network_stream"]
+            read = stream.read
+            sockets.append(stream.get_extra_info("socket"))
+
+            def receive(*args, **kwargs):
+                reading.set()
+                return read(*args, **kwargs)
+
+            stream.read = receive
+            track_response(response)
+
+        track_response = j._track
+        sockets = []
+        shutdown_calls = []
+        shutdown = socket.socket.shutdown
+
+        def record_shutdown(sock, how):
+            shutdown_calls.append((sock, how))
+            return shutdown(sock, how)
+
+        with (mock.patch.object(H, "_get", stall_body),
+              mock.patch.object(j, "_track", track),
+              mock.patch.object(socket.socket, "shutdown", record_shutdown)):
+            j.start()
+            try:
+                self.assertTrue(reading.wait(5), "worker never started reading the response body")
+                self.assertTrue(cleanup.stop_job(j, 2), "a stalled body must not hold the download worker open")
+                self.assertIn((sockets[0], socket.SHUT_RDWR), shutdown_calls)
+                self.assertFalse(os.path.exists(self.path))
+            finally:
+                release.set()
+                j.wait(5)
+
     def test_merge_rejects_wrong_part_size(self):
         os.makedirs(self.path + ".parts")
         for i in range(2):

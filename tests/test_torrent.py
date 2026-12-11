@@ -115,6 +115,15 @@ class EngineTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.m.add(f"magnet:?xt=urn:btih:{key}", self.dl)     # same torrent, other form
         self.assertEqual(len(self.m.session.get_torrents()), 1)
 
+    def test_seeding_waits_for_the_storage_flush_alert(self):
+        key, handle = self.m.add(self.tf, self.seed_dir)
+        self.assertTrue(wait_for(lambda: handle.status().is_seeding, 10))
+        with mock.patch.object(self.m, "poll"), mock.patch.object(T.time, "monotonic", return_value=100) as clock:
+            self.assertEqual(self.m.status(key).state, "DOWNLOADING")
+            clock.return_value = 101
+            self.assertEqual(self.m.status(key).state, "DOWNLOADING")
+        self.assertTrue(self.wait_state(key, lambda state: state.state == "SEEDING"))
+
     def test_download_pause_resume_complete_with_real_data(self):
         key, h = self.m.add(self.tf, self.dl); self.seeder.peer(h)
         self.assertTrue(self.wait_state(key, lambda s: s.progress > 3 and s.download_rate > 0 and s.state == "DOWNLOADING"))
