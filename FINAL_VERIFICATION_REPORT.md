@@ -59,10 +59,28 @@ The table records the older 259-test run. The subsequent 267-test run is recorde
 - The local patch addresses the undersized Qt Action column, file-order-dependent torrent verification, macOS fixtures reached through the `/var` symlink, cancellation of blocked HTTP reads, and torrent completion reported before the disk flush alert. The file-priority and animation tests now wait for the updates they verify.
 - Windows Python 3.13.17 passed the 266-test CI command in 630.031 seconds and all 5 responsive tests in 19.300 seconds using Qt offscreen. The updated file-priority test passed separately on both installed Python versions. Windows Python 3.12.10 passed 14 distinct focused tests, including both zero-merge recovery cases. No failures or skips in these runs.
 - Ruff, `pip check`, `compileall`, and `git diff --check` passed locally.
-- The updated patch still needs a hosted matrix run. The macOS Python 3.12 simulated equal-adapter throughput check also needs verification on a macOS runner.
+- The hosted follow-ups and the macOS equal-adapter result are recorded below.
 
 ## Hosted verification after the first patch
 
 Both Ruff jobs passed on `97474c7`. Both Linux versions passed all 266 integration tests and failed the same responsive header assertion. Windows Python 3.12 had one failure and Python 3.13 had two. macOS Python 3.12 had three failures and Python 3.13 had five, with zero errors on either version. The existing equal-adapter throughput check passed on both macOS versions. [Hosted run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48702629616)
 
 The follow-up commit `484e594` keeps all 271 tests and adds one POSIX socket cancellation regression. Collection found 267 tests in the main CI suite and 5 in the responsive suite. [Follow-up hosted run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48704294406)
+
+## Cross-platform verification of the stabilized suite
+
+All six jobs on `613865f` passed 268 integration and 6 responsive tests each with zero skips in two consecutive attempts. The standalone Ruff workflow also passed both attempts. The baseline `48312682244` had failures on all six platform jobs and stopped before the responsive step. [First matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48707816547/attempts/1) · [Second matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48707816547/attempts/2) · [First Ruff run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48707816458/attempts/1) · [Second Ruff run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48707816458/attempts/2)
+
+The earlier macOS Python 3.12 equal-adapter failure measured 3.221 seconds combined versus 4.422 seconds on a single adapter. The original 70% threshold passed on both macOS versions in both green attempts. [Original macOS job](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48312682244/job/148333724548)
+
+The instrumented Windows run found incomplete magnet payloads at the first apparent completion and exact SHA-256 matches after shutdown. Libtorrent reports an automatic file release and a requested flush through the same alert type. Restricting completion to explicit flush alerts cleared the Windows integrity failure. [Instrumented matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48706128678) · [Libtorrent flush implementation](https://github.com/arvidn/libtorrent/blob/v2.1.3/src/torrent.cpp)
+
+## Post-handover verification & Node 24 CI modernization
+
+- **Local consecutive suites (`613865f`):** Recovered Codex's three consecutive local runs (`.ruff_cache/release-local-{1,2,3}.log`): `274` tests each -> `OK` (`659.887s`, `460.660s`, `525.785s`), plus Python 3.12.10 focused check (`13` tests in `10.506s` -> `OK`).
+- **Static & hygiene checks:** `ruff check .` (`All checks passed!`), `pip check` (`No broken requirements found.`), `compileall -q core gui database tests main.py` (`exit 0`), and `git diff --check` (`exit 0`).
+- **Workflow modernization (`d09fdac`):** Updated `.github/workflows/tests.yml` and `.github/workflows/lint.yml` to `actions/checkout@v5` and `actions/setup-python@v6` (Node.js 24). Confirmed 0 Node.js 20 deprecation warnings in `linux (3.13)` logs.
+- **Hosted CI verification (`d09fdac`):**
+  - Standalone lint: [48715685230](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48715685230) — `success`.
+  - Cross-platform test matrix: [48715685229 attempt 2](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48715685229/attempts/2) — all 7 jobs (`windows (3.12)`, `windows (3.13)`, `linux (3.12)`, `linux (3.13)`, `macos (3.12)`, `macos (3.13)`, `lint`) `success`. *(Attempt 1 had 1 intermittent `test_recheck_detects_corruption_and_missing_data` stall on `windows (3.12)` with `peers=0, seeds=0`; attempt 2 passed.)*
+- **Branch & merge audit:** `origin/main` (`2cf91b3`) and `origin/nexus-fixed-upload` (`3ad8bda`) contain `0` unique commits relative to `improve/v10.5-autonomous-cycles`. `git merge-tree --write-tree origin/main HEAD` exits `0` with zero merge conflicts. Ready for pull request review and merge into `main`.

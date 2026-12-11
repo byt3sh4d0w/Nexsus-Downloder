@@ -46,6 +46,34 @@
   - `500 KB/s x1 conn`: `496 KB/s`
   - `500 KB/s x8 conn`: `496 KB/s`
 
+## December 11, 2026 CI verification
+
+The three-trial medians below come from `python tests/bench_multinet.py 3` on Windows x64 with Python 3.13.17 and the v10.5 zero-merge scheduler. All 54 loopback transfers passed SHA-256 verification. The harness used 8 connections for five scenarios and 12 for the six-adapter scenario, with the same count across all three modes within each scenario.
+
+| Simulated scenario | Fastest alone | Slowest alone | Combined |
+|---|---:|---:|---:|
+| 4 + 4 MB/s | 3.9 MB/s | 3.9 MB/s | 7.5 MB/s |
+| 8 + 1 MB/s | 7.7 MB/s | 1.0 MB/s | 7.1 MB/s |
+| 40 + 5 MB/s | 34.2 MB/s | 4.9 MB/s | 40.0 MB/s |
+| 8 + 4 + 2 MB/s | 7.6 MB/s | 2.0 MB/s | 12.8 MB/s |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 5.8 MB/s | 1.0 MB/s | 17.7 MB/s |
+| Two 8 MB/s adapters sharing a 4 MB/s uplink | 3.9 MB/s | 3.6 MB/s | 3.6 MB/s |
+
+The fast adapter alone led in the 8 + 1 case. The shared-uplink case stayed within the simulated 4 MB/s cap. The CI patches preserve the scheduler and its throughput assertions. These measurements describe loopback behavior on this machine.
+
+## Post-handover 5-trial loopback benchmark (`613865f`)
+
+Measured on Windows x64 (`Python 3.13.17`, `.venv313`) across 5 trials per scenario (`30/30` transfers passed SHA-256 verification). *Note: simulated loopback adapter throttling only, not physical multi-NIC hardware.*
+
+| Simulated scenario | Payload | Median time | Median throughput | Utilization | CoV | CPU time | Peak RSS | Disk writes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Equal adapters (`4 + 4 MB/s`) | 24 MB | 3.22 s | 7.46 MB/s | 93.2% | 0.7% | 4.64 s | 63 MB | 240 MB |
+| Unequal adapters (`8 + 1 MB/s`) | 24 MB | 3.27 s | 7.34 MB/s | 81.6% | 6.8% | 3.98 s | 87 MB | 240 MB |
+| Large file (`40 + 5 MB/s`) | 256 MB | 6.63 s | 38.59 MB/s | 85.8% | 2.1% | 23.28 s | 343 MB | 2560 MB |
+| Three adapters (`8 + 4 + 2 MB/s`) | 28 MB | 2.16 s | 12.96 MB/s | 92.5% | 0.1% | 3.09 s | 349 MB | 280 MB |
+| Six adapters (`6/5/4/3/2/1 MB/s`) | 30 MB | 1.75 s | 17.15 MB/s | 81.7% | 3.8% | 3.86 s | 379 MB | 300 MB |
+| Shared uplink (`2x8 @ 4 MB/s`) | 12 MB | 3.10 s | 3.87 MB/s | 96.6% | 0.5% | 1.86 s | 390 MB | 120 MB |
+
 ---
 
 ## Architecture & Rust Evaluation
