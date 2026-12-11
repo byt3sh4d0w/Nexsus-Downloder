@@ -184,10 +184,13 @@ class TorrentWindowFlowTests(unittest.TestCase):
 
     def tearDown(self):
         w = self.win; self._c.stop(); self.seeder.s.pause(); self.seeder.s = self.seeder.h = self.seeder = None; gc.collect()
-        for k in list(w.torrent_manager.handles): w.torrent_manager.remove(k, False)
+        manager = w.torrent_manager
+        for k in list(manager.previews): manager.cancel_preview(k)
+        for k in list(manager.handles): manager.remove(k, False)
         for r in w.db.all_torrents(): w.db.delete_torrent(r["info_hash"])
         w.torrent_table.setRowCount(0); w.torrent_page.details.hide(); w._details_key = None; w.nav_buttons["downloads"].click()
         w.settings["conflict_action"] = ""
+        self.assertTrue(wait_for(lambda: not manager.session.get_torrents(), 5), "torrent flow left a handle in the shared session")
 
     def fake(self, parent, path, what="", **kw):
         self.calls.append((path, what, kw)); r = self.reply; return r(path) if callable(r) else r

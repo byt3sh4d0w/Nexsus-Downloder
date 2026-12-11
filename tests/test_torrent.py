@@ -17,9 +17,7 @@ from gui.torrent_page import TorrentPage, TorrentTable, C_ACT, C_ETA, C_KEY, C_N
 
 lt = T.lt
 M = TN.M
-import itertools
 SIZE = 4_000_000
-_ports = itertools.count(7900 + (os.getpid() % 500) * 2)      # unique per seeder: sessions are released lazily
 
 
 def make_torrent(root):
@@ -62,9 +60,8 @@ def on_disk(root):
 class Seeder:
     """Local seed session, upload-throttled so tests can observe a half-finished download."""
     def __init__(self, tfile, seed_dir, limit=300_000):
-        self.port = next(_ports)
         self.s = lt.session({
-            "listen_interfaces": f"127.0.0.1:{self.port}",
+            "listen_interfaces": "127.0.0.1:0",
             "enable_dht": False,
             "enable_lsd": False,
             "enable_upnp": False,
@@ -73,7 +70,10 @@ class Seeder:
         })
         p = lt.add_torrent_params(); p.ti = lt.torrent_info(tfile); p.save_path = seed_dir
         self.h = self.s.add_torrent(p); self.h.set_upload_limit(limit)
-        wait_for(lambda: self.h.status().is_seeding, 10)
+        if not wait_for(lambda: self.s.is_listening() and self.s.listen_port() and self.h.status().is_seeding, 10):
+            events = [alert.message() for alert in self.s.pop_alerts()]
+            raise RuntimeError(f"Loopback seeder did not become ready: {events}")
+        self.port = self.s.listen_port()
 
     def unlimit(self): self.h.set_upload_limit(0)
     def peer(self, handle): handle.connect_peer(("127.0.0.1", self.port))
@@ -609,8 +609,6 @@ class EngineFeatureTests(unittest.TestCase):
         self.seeder.s.pause()
         self.seeder.s = self.seeder.h = None
         self.seeder = Seeder(self.tf, self.seed_dir, limit=0)
-        self.assertTrue(wait_for(lambda: self.seeder.s.is_listening() and self.seeder.h.status().is_seeding, 5))
-        self.seeder.port = self.seeder.s.listen_port()
         seed_mask = self.seeder.s.get_settings()["alert_mask"]
         self.seeder.s.apply_settings({"alert_mask": seed_mask | int(lt.alert.category_t.connect_notification)})
         self.m.pause(key); pump(0.5)
