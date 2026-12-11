@@ -93,10 +93,29 @@ class PageLayouts(unittest.TestCase):
             self.assertGreaterEqual(b.width(), b.sizeHint().width()); self.assertTrue(t.viewport().rect().contains(QRect(b.mapTo(t.viewport(), QPoint(0, 0)), b.size())))
 
     def test_header_buttons_use_short_labels_only_when_the_row_would_not_fit(self):
-        w = self.win; w.nav_buttons["networks"].click()
-        w.resize(1920, 1080); TN.pump(0.2); self.assertEqual(w.net_buttons[2].text(), "Enable all online")
-        w.resize(980, 640); TN.pump(0.2); self.assertEqual(w.net_buttons[2].text(), "Enable all"); self.assertEqual(w.net_buttons[2].toolTip(), "Enable all online")
-        self.assertEqual(w.net_buttons[2].accessibleName(), "Enable all online")
+        w = self.win
+        w.nav_buttons["networks"].click()
+        w.resize(1920, 1080)
+        TN.pump(0.2)
+        enable, disable = w.net_buttons[2:]
+        self.assertEqual(enable.text(), "Enable all online")
+        self.assertEqual(disable.text(), "Disable all online")
+
+        # Fonts and style padding differ across runners. Measure the full labels
+        # so both cases straddle the same fit threshold on every platform.
+        margins = w.net_page.layout().contentsMargins()
+        full_width = sum(widget.sizeHint().width() for widget in (w.net_title, *w.net_buttons))
+        full_width += margins.left() + margins.right() + 4 * w.net_head.spacing()
+        with mock.patch.object(w.net_page, "width", return_value=full_width - 1):
+            w._fit_network_header()
+            self.assertEqual(enable.text(), "Enable all")
+            self.assertEqual(disable.text(), "Disable all")
+        with mock.patch.object(w.net_page, "width", return_value=full_width):
+            w._fit_network_header()
+            self.assertEqual(enable.text(), "Enable all online")
+            self.assertEqual(disable.text(), "Disable all online")
+        self.assertEqual(enable.toolTip(), "Enable all online")
+        self.assertEqual(enable.accessibleName(), "Enable all online")
 
 
 class Dialogs(unittest.TestCase):

@@ -253,10 +253,14 @@ class Downloader:
         sock = stream.get_extra_info("socket") if stream is not None else None
         if sock is not None:
             try:
-                # Closing alone can leave recv() blocked on some platforms.
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass  # The worker may have closed the socket in the meantime.
+            else:
+                if os.name == "posix":
+                    # Keep the descriptor valid until the worker's poll/read wakes.
+                    # The worker closes it when leaving the response context.
+                    return
         try:
             response.close()
         except (OSError, httpx.HTTPError):

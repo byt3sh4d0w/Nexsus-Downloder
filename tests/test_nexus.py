@@ -321,6 +321,15 @@ class DownloaderTests(unittest.TestCase):
                 release.set()
                 j.wait(5)
 
+    def test03d_posix_worker_owns_response_close_after_socket_shutdown(self):
+        response = mock.Mock()
+        stream = mock.Mock()
+        response.extensions = {"network_stream": stream}
+        with mock.patch.object(os, "name", "posix"):
+            Downloader._interrupt_response(response)
+        stream.get_extra_info.return_value.shutdown.assert_called_once_with(socket.SHUT_RDWR)
+        response.close.assert_not_called()
+
     def test_merge_rejects_wrong_part_size(self):
         os.makedirs(self.path + ".parts")
         for i in range(2):
@@ -526,7 +535,8 @@ class GuiTests(unittest.TestCase):
         h = "0123456789abcdef0123456789abcdef01234567"
         magnet = f"magnet:?xt=urn:btih:{h}&dn=restoretest"
         self.win.db.add_torrent(h, magnet, self.d, "restoretest")
-        self.win.db.add_torrent("f" * 40, os.path.join(self.d, "gone.torrent"), self.d, "gone")
+        missing = os.path.join(self.d, "nested-" + "x" * 75, "gone.torrent")
+        self.win.db.add_torrent("f" * 40, missing, self.d, "gone")
         before = len(self.warnings)
         win2 = M.MainWindow(); pump(0.6)
         try:

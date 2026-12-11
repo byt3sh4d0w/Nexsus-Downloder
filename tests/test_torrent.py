@@ -150,13 +150,19 @@ class EngineTests(unittest.TestCase):
         cached = self.m.cache_metadata(key)
         self.assertTrue(cached and os.path.isfile(cached))
         self.assertEqual(T.TorrentManager.info_hash_of(cached), key)
-        # "restart": new engine, no peers, no DHT reachable -> restores from the cached copy, paused, from disk
+        self.assertEqual(sha_of(Path(self.dl) / "data" / "a.bin"), self.sha)
+        # Close the original session so it cannot keep open handles on the same files.
+        self.m.shutdown()
+        self.m.session = None
+        self.m = None
         m2 = self.m2 = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"), enable_discovery=False)
-        k2, _ = m2.add(cached, self.dl, paused=True)
+        k2, restored = m2.add(cached, self.dl, paused=True)
         self.assertEqual(k2, key)
         self.assertTrue(wait_for(lambda: m2.status(k2).state == "PAUSED" and m2.status(k2).name == "data", 10))
         m2.resume(k2)
-        self.assertTrue(wait_for(lambda: m2.status(k2).state == "SEEDING" and m2.status(k2).progress == 100.0, 20))
+        restored_from_disk = wait_for(lambda: m2.status(k2).state == "SEEDING" and m2.status(k2).progress == 100.0, 20)
+        if not restored_from_disk:
+            self.fail(f"Offline restore stalled: {m2.status(k2)}, engine state {restored.status().state}, {m2.meta[k2]}")
 
     def test_remove_keeps_files_or_deletes_them(self):
         key, h = self.m.add(self.tf, self.dl); self.seeder.unlimit(); self.seeder.peer(h)
@@ -586,8 +592,12 @@ class EngineFeatureTests(unittest.TestCase):
         self.m.recheck(key)
         self.assertTrue(wait_for(lambda: self.m.status(key).state != "CHECKING" and self.m.status(key).progress < 100, 20), "hash check finds the bad piece")
         self.assertLess(self.m.status(key).done, 1_500_000)
-        self.m.resume(key); self.seeder.peer(self.m.handles[key])
-        self.assertTrue(wait_for(lambda: self.m.status(key).state == "SEEDING" and self.m.status(key).progress == 100, 30))
+        self.m.resume(key)
+        self.assertTrue(wait_for(lambda: not self.m.is_paused(key), 5))
+        self.seeder.peer(h)
+        repaired = wait_for(lambda: self.m.status(key).state == "SEEDING" and self.m.status(key).progress == 100, 30)
+        if not repaired:
+            self.fail(f"Repair stalled: {self.m.status(key)}, engine state {h.status().state}, {self.m.meta[key]}")
         self.assertEqual(sha_of(f), self.sha["Pack/b.bin"])
         self.m.pause(key); (Path(self.dl) / "Pack/sub/a.bin").unlink(); self.m.recheck(key)       # missing file
         self.assertTrue(wait_for(lambda: self.m.status(key).state != "CHECKING" and self.m.status(key).progress < 100, 20))

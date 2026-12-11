@@ -322,7 +322,13 @@ class UiTests(unittest.TestCase):
         t.itemChanged.connect(record_step)
         try:
             t.set_progress(rid, 80)
-            self.assertTrue(wait_for(lambda: it.data(R_SHOWN) == 80.0, timeout=2), "animation did not converge")
+            self.assertTrue(t._anim.isActive(), "setting a new target starts the timer")
+            for _ in range(40):
+                if not t._anim.isActive():
+                    break
+                t._anim.timeout.emit()
+            self.assertEqual(it.data(R_SHOWN), 80.0)
+            self.assertFalse(t._anim.isActive(), "the timer stops after convergence")
         finally:
             t.itemChanged.disconnect(record_step)
         self.assertTrue(all(b >= a - 1e-9 for a, b in zip(seen, seen[1:])), "monotonic, never overshoots")

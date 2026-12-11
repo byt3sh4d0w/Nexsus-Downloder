@@ -1644,7 +1644,8 @@ class MainWindow(QMainWindow):
             try:
                 if not (self.torrent_manager.is_magnet(src) or (Path(src).exists() and Path(src).suffix.lower() == ".torrent")):
                     if not self.torrent_manager._resume_file(key).exists():
-                        failed.append(f"{str(src)[:70]}: .torrent file and resume data are gone"); continue
+                        failed.append(f"{Path(src).name}: .torrent file and resume data are gone")
+                        continue
                     src = f"magnet:?xt=urn:btih:{key}"          # the resume file carries the metadata
                 paused = not self.settings["torrent_auto_resume"] or row["status"] in ("PAUSED", "COMPLETED")
                 self.torrent_manager.add(src, row["save_path"], paused=paused, restore=True)
