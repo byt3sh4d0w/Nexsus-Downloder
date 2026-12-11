@@ -186,6 +186,8 @@ class Downloader:
         self._pause = threading.Event()
         self._pause.set()
         self._thread = None
+        self._lifecycle_lock = threading.RLock()
+        self._restart_requested = False
         self._live = set()           # open responses; closed by stop() to unblock reads
         self._live_lock = threading.Lock()
         self._lock = threading.RLock()
@@ -203,17 +205,32 @@ class Downloader:
         self.security = {"transport": "", "tls_verified": False, "url_valid": False}
 
     def start(self):
-        if self._thread and self._thread.is_alive():
-            self.resume()
-            return
+        with self._lifecycle_lock:
+            if self.is_alive():
+                self.resume()
+                return
+            self._prepare_transfer()
+            self._thread = threading.Thread(target=self._run_transfers, name="NexusDownload", daemon=True)
+            self._thread.start()
+        self._emit(force=True)
+
+    def _prepare_transfer(self):
         self._stop.clear()
         self._pause.set()
         self.info.error = ""
         self.info.status = "DOWNLOADING"
         self._reset_speed_meter(self.info.done)
-        self._thread = threading.Thread(target=self._run, name="NexusDownload", daemon=True)
-        self._thread.start()
-        self._emit(force=True)
+
+    def _run_transfers(self):
+        while True:
+            self._run()
+            with self._lifecycle_lock:
+                if not self._restart_requested:
+                    self._thread = None
+                    return
+                self._restart_requested = False
+                self._prepare_transfer()
+            self._emit(force=True)
 
     def pause(self):
         if self.info.status in ("COMPLETED", "ERROR", "STOPPED"):
@@ -224,27 +241,31 @@ class Downloader:
         self._emit(force=True)
 
     def resume(self):
-        if self._stop.is_set():
-            self._stop.clear()
-        self._pause.set()
-        if not self._thread or not self._thread.is_alive():
-            self.start()
-            return
-        if self.info.status in ("PAUSED", "QUEUED", "STOPPED"):
+        with self._lifecycle_lock:
+            if not self.is_alive():
+                self.start()
+                return
+            if self._stop.is_set():
+                self._restart_requested = True
+                return
+            self._pause.set()
+            if self.info.status not in ("PAUSED", "QUEUED", "STOPPED"):
+                return
             self.info.status = "DOWNLOADING"
             self._reset_speed_meter(self.info.done)
-            self._emit(force=True)
+        self._emit(force=True)
 
     def stop(self):
-        self._stop.set()
-        self._pause.set()
-        self.info.status = "STOPPED"
-        self.info.speed = 0.0
-        # Interrupt blocked reads before waiting for the workers.
-        with self._live_lock:
-            live = list(self._live)
-        for r in live:
-            self._interrupt_response(r)
+        with self._lifecycle_lock:
+            self._restart_requested = False
+            self._stop.set()
+            self._pause.set()
+            self.info.status = "STOPPED"
+            self.info.speed = 0.0
+            with self._live_lock:
+                live = list(self._live)
+            for r in live:
+                self._interrupt_response(r)
         self._emit(force=True)
 
     @staticmethod
@@ -277,7 +298,8 @@ class Downloader:
             self._live.discard(r)
 
     def is_alive(self):
-        return bool(self._thread and self._thread.is_alive())
+        thread = self._thread
+        return bool(thread and thread.is_alive())
 
     def wait(self, timeout=2.0):
         thread = self._thread

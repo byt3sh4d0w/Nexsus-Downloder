@@ -1,5 +1,5 @@
 """Regression tests for the v10.1 bug-fix round (real MainWindow, real downloader, local mock server)."""
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -345,15 +345,35 @@ class ConnectionSettings(Base):
 
     def test_engine_really_opens_the_configured_number_of_connections(self):
         for n in (2, 5):
-            reset(throttle=0.02)
-            path = os.path.join(self.d, f"n{n}.bin")
-            j = Downloader(self.srv.url(), path, connections=n); j.start()
-            self.assertTrue(wait_for(lambda: not j.is_alive(), 60)); self.assertEqual(j.info.status, "COMPLETED")
-            self.assertEqual(sha(path), BLOB_SHA)
-            # v10.5: ranges are small and pulled from a shared queue, so there are >= n requests; the CONNECTION count is what is configured.
-            self.assertGreaterEqual(MODE["gets"], n, f"server received {MODE['gets']} range requests for connections={n}")
-            self.assertGreaterEqual(MODE["peak"], n - 1, "the connections really run in parallel")
-            self.assertLessEqual(MODE["peak"], n, "never more simultaneous connections than configured")
+            with self.subTest(connections=n):
+                reset()
+                path = os.path.join(self.d, f"n{n}.bin")
+                first_wave = threading.BoundedSemaphore(n)
+                ready = threading.Barrier(n)
+                serve = TN.H._get
+
+                def wait_for_workers(handler):
+                    if first_wave.acquire(blocking=False):
+                        try:
+                            ready.wait(timeout=8)
+                        except threading.BrokenBarrierError:
+                            pass  # Still send the body so a failed barrier yields an assertion.
+                    return serve(handler)
+
+                j = Downloader(self.srv.url(), path, connections=n)
+                with mock.patch.object(TN.H, "_get", wait_for_workers):
+                    j.start()
+                    try:
+                        self.assertTrue(wait_for(lambda: not j.is_alive(), 60))
+                    finally:
+                        if j.is_alive():
+                            j.stop()
+                            j.wait(5)
+                self.assertEqual(j.info.status, "COMPLETED")
+                self.assertEqual(sha(path), BLOB_SHA)
+                self.assertFalse(ready.broken, "all configured workers must reach the server together")
+                self.assertGreaterEqual(MODE["gets"], n)
+                self.assertEqual(MODE["peak"], n, "the configured connections really run in parallel")
 
     def test_validation_limits(self):
         j = Downloader(self.srv.url(), os.path.join(self.d, "x"), connections=999); self.assertEqual(j.connections, 32)

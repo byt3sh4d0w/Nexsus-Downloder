@@ -150,11 +150,23 @@ class EngineTests(unittest.TestCase):
         cached = self.m.cache_metadata(key)
         self.assertTrue(cached and os.path.isfile(cached))
         self.assertEqual(T.TorrentManager.info_hash_of(cached), key)
-        self.assertEqual(sha_of(Path(self.dl) / "data" / "a.bin"), self.sha)
+        saved_payload = Path(self.dl) / "data" / "a.bin"
+        downloaded = saved_payload.read_bytes()
         # Close the original session so it cannot keep open handles on the same files.
         self.m.shutdown()
         self.m.session = None
         self.m = None
+        downloaded_hash = hashlib.sha256(downloaded).hexdigest()
+        if downloaded_hash != self.sha:
+            source = Path(self.seed_dir, "data", "a.bin").read_bytes()
+            mismatched_pieces = [
+                offset // 65536 for offset in range(0, len(source), 65536)
+                if downloaded[offset:offset + 65536] != source[offset:offset + 65536]
+            ]
+            self.fail(
+                f"SHA-256 {downloaded_hash}, expected {self.sha}, file size {len(downloaded)}, "
+                f"mismatched pieces {mismatched_pieces}, SHA-256 after closing the session {sha_of(saved_payload)}",
+            )
         m2 = self.m2 = T.TorrentManager(0, cache_dir=os.path.join(self.tmp, "cache"), enable_discovery=False)
         k2, restored = m2.add(cached, self.dl, paused=True)
         self.assertEqual(k2, key)

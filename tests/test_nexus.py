@@ -330,6 +330,36 @@ class DownloaderTests(unittest.TestCase):
         stream.get_extra_info.return_value.shutdown.assert_called_once_with(socket.SHUT_RDWR)
         response.close.assert_not_called()
 
+    def test03e_restart_waits_for_the_cancelled_worker_to_unwind(self):
+        previous_worker = threading.Event()
+        release = threading.Event()
+        job = Downloader(self.srv.url(), self.path, connections=1)
+        transfer = job._attempt_download
+        old_worker_cancelled = []
+
+        def attempt():
+            if previous_worker.is_set():
+                return transfer()
+            previous_worker.set()
+            release.wait(5)
+            old_worker_cancelled.append(job._stop.is_set())
+
+        with mock.patch.object(job, "_attempt_download", side_effect=attempt) as attempts:
+            job.start()
+            try:
+                self.assertTrue(previous_worker.wait(5))
+                job.stop()
+                job.resume()
+                self.assertTrue(job._stop.is_set(), "Start must not undo the previous transfer's Stop")
+                self.assertEqual(attempts.call_count, 1)
+            finally:
+                release.set()
+                job.wait(10)
+        self.assertEqual(attempts.call_count, 2)
+        self.assertEqual(old_worker_cancelled, [True])
+        self.assertEqual(job.info.status, "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+
     def test_merge_rejects_wrong_part_size(self):
         os.makedirs(self.path + ".parts")
         for i in range(2):

@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolate  # noqa: F401,E402
 
-FLOORS = {"tests.test_nexus": 21, "tests.test_layout": 4, "tests.test_network_buttons": 10, "tests.test_responsive": 5, "tests.test_adapters": 5, "tests.test_combiner": 8, "tests.test_multinet": 33, "tests.test_torrent": 33,
+FLOORS = {"tests.test_nexus": 27, "tests.test_layout": 4, "tests.test_network_buttons": 10, "tests.test_responsive": 6, "tests.test_adapters": 5, "tests.test_combiner": 8, "tests.test_multinet": 33, "tests.test_torrent": 33,
           "tests.test_torrent_flow": 28, "tests.test_regressions": 51, "tests.test_ui": 14,
           "tests.test_appearance": 21, "tests.test_ratelimit": 8, "tests.test_integrity": 11, "tests.test_security_fixes": 4}
 

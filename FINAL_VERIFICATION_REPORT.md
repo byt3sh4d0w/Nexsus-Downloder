@@ -14,13 +14,15 @@
 
 ---
 
-## Test Suite Results (267 Total Tests Across 16 Modules)
+## Historical test runs
 
 - **Full local 16-module run on `c726a2e` (`QT_QPA_PLATFORM=offscreen`, isolated `HOME`/`USERPROFILE`):** **267 / 267 passing** (`262 / 262` across 15 modules in `609.252s` + `5 / 5` in `tests.test_responsive` in `19.100s`, `0` failures, `0` skips).
 - **`tests.test_torrent` 3x consecutive run after `_adopt()` fix:** `32 / 32` passed in all 3 consecutive runs (`96 / 96` total, `0` failures).
 - **Zero-merge crash & corruption tests (`test07d`, `test07e`):** `2 / 2` passed in `2.698s`.
 - **Static & dependency checks:** `ruff check .`, `pip check`, and `compileall` exited `0`.
 - **GitHub Actions CI (`c726a2e`, run `48121328415`):** `lint` (`ruff`) **passed**; `linux (3.12/3.13)` had 2 remaining failures (`test_low_priority_columns_drop_before_action_is_cut`, `test_use_existing_file_is_verified_not_redownloaded`); `windows (3.12/3.13)` had 9 remaining `test_torrent`/`test_torrent_flow` failures/errors; `macos (3.12/3.13)` was `in_progress`/`queued` at report time.
+
+The table records the older 259-test run. The subsequent 267-test run is recorded above.
 
 | Module | Tests | Result | Duration |
 |---|---:|---|---:|
@@ -58,3 +60,9 @@
 - Windows Python 3.13.17 passed the 266-test CI command in 630.031 seconds and all 5 responsive tests in 19.300 seconds using Qt offscreen. The updated file-priority test passed separately on both installed Python versions. Windows Python 3.12.10 passed 14 distinct focused tests, including both zero-merge recovery cases. No failures or skips in these runs.
 - Ruff, `pip check`, `compileall`, and `git diff --check` passed locally.
 - The updated patch still needs a hosted matrix run. The macOS Python 3.12 simulated equal-adapter throughput check also needs verification on a macOS runner.
+
+## Hosted verification after the first patch
+
+Both Ruff jobs passed on `97474c7`. Both Linux versions passed all 266 integration tests and failed the same responsive header assertion. Windows Python 3.12 had one failure and Python 3.13 had two. macOS Python 3.12 had three failures and Python 3.13 had five, with zero errors on either version. The existing equal-adapter throughput check passed on both macOS versions. [Hosted run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48702629616)
+
+The follow-up commit `484e594` keeps all 271 tests and adds one POSIX socket cancellation regression. Collection found 267 tests in the main CI suite and 5 in the responsive suite. [Follow-up hosted run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/48704294406)

@@ -149,6 +149,18 @@ class Dialogs(unittest.TestCase):
             self.check(DeleteDownloadsDialog(rows, self.win), f"delete/{theme_name}")
         M.apply_theme(QApplication.instance(), {"theme": "dark"})
 
+    def test_settings_folder_button_follows_the_icon_size_hint(self):
+        from gui.settings_dialog import SettingsDialog
+        from PySide6.QtCore import QSize
+        dlg = SettingsDialog(dict(self.win.settings), self.win)
+        browse = next(button for button in dlg.dl_dir.findChildren(QAbstractButton)
+                      if button.accessibleName() == "Choose folder")
+        browse.setIconSize(QSize(44, 44))
+        self.addCleanup(dlg.close)
+        dlg.show()
+        TN.pump(0.2)
+        self.assertGreaterEqual(browse.width(), browse.minimumSizeHint().width())
+
 
 if __name__ == "__main__":
     unittest.main()

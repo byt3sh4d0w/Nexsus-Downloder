@@ -81,7 +81,11 @@ class SettingsDialog(QDialog):
 
     def _dir_row(self, key, placeholder):
         e = QLineEdit(str(self.settings.get(key, "") or "")); e.setPlaceholderText(placeholder)
-        b = QPushButton(); b.setIcon(icon("folder", theme.TEXT)); b.setToolTip("Choose folder"); b.setAccessibleName("Choose folder"); b.setFixedWidth(52)       # 48 was 2 px under the style's minimum for an icon button
+        b = QPushButton()
+        b.setIcon(icon("folder", theme.TEXT))
+        b.setToolTip("Choose folder")
+        b.setAccessibleName("Choose folder")
+        b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         b.clicked.connect(lambda: (lambda d: d and e.setText(d))(QFileDialog.getExistingDirectory(self, "Choose folder", e.text() or str(Path.home()))))
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.addWidget(e, 1); h.addWidget(b)
         w.edit = e
