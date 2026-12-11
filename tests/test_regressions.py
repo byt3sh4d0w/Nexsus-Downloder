@@ -348,20 +348,31 @@ class ConnectionSettings(Base):
             with self.subTest(connections=n):
                 reset()
                 path = os.path.join(self.d, f"n{n}.bin")
-                first_wave = threading.BoundedSemaphore(n)
                 ready = threading.Barrier(n)
-                serve = TN.H._get
+                lock = threading.Lock()
+                active = peak = requests = 0
 
-                def wait_for_workers(handler):
-                    if first_wave.acquire(blocking=False):
+                class Handler(TN.H):
+                    def do_GET(self):
+                        nonlocal active, peak, requests
+                        with lock:
+                            active += 1
+                            requests += 1
+                            first_wave = requests <= n
+                            peak = max(peak, active)
                         try:
-                            ready.wait(timeout=8)
-                        except threading.BrokenBarrierError:
-                            pass  # Still send the body so a failed barrier yields an assertion.
-                    return serve(handler)
+                            if first_wave:
+                                try:
+                                    ready.wait(timeout=8)
+                                except threading.BrokenBarrierError:
+                                    pass  # Serve the body so a failed barrier yields an assertion.
+                            self._get()
+                        finally:
+                            with lock:
+                                active -= 1
 
-                j = Downloader(self.srv.url(), path, connections=n)
-                with mock.patch.object(TN.H, "_get", wait_for_workers):
+                with Srv(Handler) as srv:
+                    j = Downloader(srv.url(), path, connections=n)
                     j.start()
                     try:
                         self.assertTrue(wait_for(lambda: not j.is_alive(), 60))
@@ -372,8 +383,8 @@ class ConnectionSettings(Base):
                 self.assertEqual(j.info.status, "COMPLETED")
                 self.assertEqual(sha(path), BLOB_SHA)
                 self.assertFalse(ready.broken, "all configured workers must reach the server together")
-                self.assertGreaterEqual(MODE["gets"], n)
-                self.assertEqual(MODE["peak"], n, "the configured connections really run in parallel")
+                self.assertGreaterEqual(requests, n)
+                self.assertEqual(peak, n, "the configured connections really run in parallel")
 
     def test_validation_limits(self):
         j = Downloader(self.srv.url(), os.path.join(self.d, "x"), connections=999); self.assertEqual(j.connections, 32)
