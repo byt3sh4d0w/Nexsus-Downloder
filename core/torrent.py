@@ -176,7 +176,10 @@ class TorrentManager:
                 "min_reconnect_time": 2,
                 "use_write_cache": False,
                 "mmap_file_size_cutoff": 100000,
-                "alert_mask": int(self.session.get_settings().get("alert_mask", 1)) | int(lt.alert.category_t.storage_notification),
+                # Explicit flush_cache() alerts bypass the mask. Automatic
+                # releases also use cache_flushed_alert, even for a magnet with
+                # no payload selected yet, so exclude that subscription.
+                "alert_mask": int(self.session.get_settings().get("alert_mask", 1)) & ~int(lt.alert.category_t.storage_notification),
             }
             if not self.enable_discovery:
                 cfg.update({"enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})

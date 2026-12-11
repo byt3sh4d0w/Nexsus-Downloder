@@ -116,6 +116,9 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(self.m.session.get_torrents()), 1)
 
     def test_seeding_waits_for_the_storage_flush_alert(self):
+        settings = self.m.session.get_settings()
+        self.assertFalse(settings["alert_mask"] & int(lt.alert.category_t.storage_notification),
+                         "automatic storage alerts must not satisfy a manual completion flush")
         key, handle = self.m.add(self.tf, self.seed_dir)
         self.assertTrue(wait_for(lambda: handle.status().is_seeding, 10))
         with mock.patch.object(self.m, "poll"), mock.patch.object(T.time, "monotonic", return_value=100) as clock:
