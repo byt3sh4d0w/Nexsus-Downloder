@@ -14,7 +14,8 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .scheduler import DONE, WAIT, PREEMPT_COOLDOWN, RangeScheduler
+from .partmap import restore_layout
+from .scheduler import DONE, WAIT, MIN_SPLIT_SUFFIX, PREEMPT_COOLDOWN, RangeScheduler
 from .security import (
     DestinationBlockedError,
     DestinationPolicy,
@@ -840,6 +841,7 @@ class Downloader:
             self._assert_not_link(p)
 
         chunk_size, ranges = self.plan_ranges(total, self.connections)
+        planned_count = len(ranges)
         validator = self._validator()
         part_sizes = None
         if os.path.isfile(stage) and self._part_size(stage) == total and os.path.isfile(map_path):
@@ -847,16 +849,12 @@ class Downloader:
                 with open(map_path, "r", encoding="utf-8") as mf:
                     meta = json.load(mf)
                 if (
-                    meta.get("version") == 1
+                    isinstance(meta, dict)
                     and meta.get("total") == total
                     and meta.get("validator") == validator
                     and meta.get("chunk") == chunk_size
-                    and len(meta.get("progress", [])) == len(ranges)
                 ):
-                    part_sizes = {
-                        idx: min(max(0, int(p)), b - a + 1)
-                        for (idx, a, b), p in zip(ranges, meta["progress"])
-                    }
+                    ranges, part_sizes = restore_layout(meta, ranges)
             except (OSError, ValueError, TypeError):
                 part_sizes = None
 
@@ -877,12 +875,14 @@ class Downloader:
                     return
                 last_save[0] = now
                 payload = {
-                    "version": 1,
+                    "version": 1 if len(ranges) == planned_count else 2,
                     "total": total,
                     "validator": validator,
                     "chunk": chunk_size,
                     "progress": [part_sizes[idx] for idx, _, _ in ranges],
                 }
+                if payload["version"] == 2:
+                    payload["ranges"] = [[a, b] for _, a, b in ranges]
                 with open(map_tmp, "w", encoding="utf-8") as mf:
                     json.dump(payload, mf, separators=(",", ":"))
                 os.replace(map_tmp, map_path)
@@ -920,6 +920,25 @@ class Downloader:
         errors, abort, all_done = [], threading.Event(), threading.Event()
         threads, started, active_workers = [], {}, [0]
         use_pwrite = hasattr(os, "pwrite")
+        self.discarded_split_bytes = 0
+
+        def split_active(idx, ip, a, b):
+            # Only an original span can split. The current writer changes its own
+            # boundary between writes before a second worker may claim the suffix.
+            if a % chunk_size or b != min(a + chunk_size - 1, total - 1):
+                return 0
+            with map_lock, sched.lock:
+                suffix = sched.split_suffix(idx, ip)
+                if not suffix:
+                    return 0
+                child = len(ranges)
+                end = b - suffix
+                ranges[idx] = (idx, a, end)
+                ranges.append((child, end + 1, b))
+                part_sizes[child] = 0
+                sched.enqueue_split(idx, child, suffix)
+            save_map(force=True)
+            return suffix
 
         def fatal(exc):
             with state_lock:
@@ -929,6 +948,7 @@ class Downloader:
         def fetch(client, fd, fh, ip, idx):
             _, a, b = ranges[idx]
             max_len = b - a + 1
+            owned_len = max_len
             local = part_sizes[idx]
             if local >= max_len:
                 return True
@@ -958,6 +978,12 @@ class Downloader:
                             if written + len(data) > max_len:
                                 raise _RangeViolation("server sent more bytes than the requested range")
                             self._rate_wait(len(data))
+                            if abort.is_set() or self._stop.is_set():
+                                return False
+                            if written + len(data) > owned_len:
+                                with state_lock:
+                                    self.discarded_split_bytes += written + len(data) - owned_len
+                                data = data[:owned_len - written]
                             pos = a + written
                             self._write_range_at(fd, fh, use_pwrite, pos, data)
                             written += len(data)
@@ -965,15 +991,19 @@ class Downloader:
                             with state_lock:
                                 self.info.done = min(total, self.info.done + len(data))
                             sched.on_bytes(ip, len(data), range_id=idx)
-                            if written < max_len and sched.should_preempt(idx, ip):
+                            if written == owned_len and owned_len < max_len:
+                                break
+                            if max_len - written >= 2 * MIN_SPLIT_SUFFIX and owned_len == max_len:
+                                owned_len -= split_active(idx, ip, a, b)
+                            if written < owned_len and sched.should_preempt(idx, ip):
                                 return _PREEMPT
                             self._update_speed(self.info.done)
                     except OSError as exc:
                         raise _NonRetryableError(f"Could not write the download to disk: {exc}") from exc
                 finally:
                     self._untrack(r)
-            if written != max_len:
-                raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {max_len} bytes.")
+            if written != owned_len:
+                raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {owned_len} bytes.")
             return True
 
         def worker(ip):
@@ -1081,7 +1111,7 @@ class Downloader:
                 if isinstance(e, _RangeViolation):
                     raise e
             raise errors[0] if isinstance(errors[0], _NonRetryableError) else RuntimeError(str(errors[0]))
-        if self.info.done < total:
+        if self.info.done != total or any(part_sizes[idx] != b - a + 1 for idx, a, b in ranges):
             save_map(force=True)
             raise RuntimeError("Download did not finish all byte ranges.")
         publish_stage()

@@ -140,3 +140,39 @@ other medians showed no material change at this sample size.
 | 8 + 4 + 2 MB/s | 2.10 | 13.32 | 95.1% | 0.1% | 0.53 | 82.3 | 26.9 | 73 | 0 |
 | 6 + 5 + 4 + 3 + 2 + 1 MB/s | 1.64 | 18.31 | 87.2% | 6.0% | 0.57 | 86.2 | 37.1 | 78 | 32768 |
 | Shared 4 MB/s uplink | 3.06 | 3.92 | 98.0% | 0.5% | 0.32 | 51.6 | 11.7 | 32 | 65536 |
+
+### Concurrent split and checkpoint recovery
+
+Arch Linux, Python 3.13.18, same payloads, rates, worker settings and five-trial
+SHA-256 protocol as above. The split policy estimates the finish time for keeping,
+handing off and splitting the outstanding bytes. An earlier split policy reduced
+the median 8 + 1 MB/s throughput to 7.51 MB/s. The revised policy preserves the
+whole-range handoff when it is estimated to finish sooner.
+
+| Scenario | Median MB/s | Median utilization | Time CoV | CPU seconds | Peak RSS, MiB | Write wall / thread CPU, ms | HTTP requests |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.70 | 96.2% | 0.2% | 0.45 | 74.4 | 17.7 / 17.1 | 63 |
+| 8 + 1 MB/s | 7.66 | 85.1% | 0.3% | 0.41 | 74.5 | 19.7 / 19.0 | 64 |
+| 40 + 5 MB/s, 256 MB | 41.98 | 93.3% | 0.1% | 2.98 | 531.7 | 237.4 / 187.3 | 97 |
+| 8 + 4 + 2 MB/s | 13.37 | 95.5% | 0.4% | 0.51 | 82.3 | 27.6 / 24.0 | 73 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 18.34 | 87.3% | 0.2% | 0.48 | 86.3 | 29.4 / 22.7 | 78 |
+| Shared 4 MB/s uplink | 3.90 | 97.4% | 0.1% | 0.28 | 51.6 | 10.7 / 10.1 | 33 |
+
+All 30 transfers passed SHA-256. The normal trials recorded zero bytes discarded
+from the client iterator at a split boundary. A forced concurrent split delivered
+128 KiB beyond the donor's new write boundary, which the downloader counted and
+discarded. These counts exclude socket buffers and TCP retransmissions.
+
+The six-adapter trial still made 153 positional writes. A separate five-trial
+control with splitting disabled measured 35.0 ms median write wall time and
+23.4 ms thread CPU time. The final candidate measured 29.4 ms and 22.7 ms.
+The wall-time change from earlier runs did not coincide with an increase in
+write calls. Process timing and the Linux temporary filesystem cannot identify
+a physical disk regression.
+
+A separate five-trial scheduler trace measured time with zero active ranges
+from adapter registration to download completion. In the 8 + 1 MB/s case,
+the fast adapter spent a median 0.50 s idle and the slow adapter 0.07 s.
+In the six-adapter case, the median idle times in descending cap order were
+0.20, 0.22, 0.26, 0.16, 0.25, and 0.09 s. The totals include time at the tail
+after an adapter has finished its contribution.

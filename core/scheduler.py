@@ -33,6 +33,7 @@ PREEMPT_FACTOR = 0.5
 PREEMPT_COOLDOWN = 2.0
 PREEMPT_WINDOW = 0.5
 TAIL_HANDOFF_COST = 0.10  # s; minimum predicted saving to cover reacquisition and a new request
+MIN_SPLIT_SUFFIX = 64 * 1024
 
 
 class Adapter:
@@ -185,11 +186,7 @@ class RangeScheduler:
             own_rate = adapter.rate(now)
             if not own_rate or not adapter.active:
                 return False
-            idle_rate = max(
-                (other.rate(now) or 0.0 for other in self.adapters.values()
-                 if other is not adapter and not other.active and not other.suspended(now) and not other.barred(now)),
-                default=0.0,
-            )
+            idle_rate = self._idle_peer_rate(adapter, now)
             if idle_rate < own_rate / PREEMPT_FACTOR:
                 return False
             remaining = self.remaining[idx]
@@ -198,6 +195,44 @@ class RangeScheduler:
                 return False
             self.tail_handoffs.add(idx)
             return True
+
+    def _idle_peer_rate(self, owner, now):
+        return max(
+            (peer.rate(now) or 0.0 for peer in self.adapters.values()
+             if peer is not owner and not peer.active and not peer.suspended(now) and not peer.barred(now)),
+            default=0.0,
+        )
+
+    def split_suffix(self, idx, ip):
+        """Estimate a suffix only when splitting beats keeping or handing off."""
+        remaining = self.remaining[idx]
+        if self.queue or remaining < 2 * MIN_SPLIT_SUFFIX:
+            return 0
+        now = self.clock()
+        owner = self.adapters[ip]
+        rate = owner.rate(now)
+        if not rate or not owner.active:
+            return 0
+        peer_rate = self._idle_peer_rate(owner, now)
+        if not peer_rate:
+            return 0
+        owner_rate = rate / owner.active
+        keep_time = remaining / owner_rate
+        handoff_time = TAIL_HANDOFF_COST + remaining / peer_rate
+        # Balance the two estimated completion times, accounting for the new request.
+        suffix = int((remaining - TAIL_HANDOFF_COST * owner_rate) * peer_rate / (owner_rate + peer_rate))
+        suffix = max(MIN_SPLIT_SUFFIX, min(remaining - MIN_SPLIT_SUFFIX, suffix))
+        split_time = max((remaining - suffix) / owner_rate, TAIL_HANDOFF_COST + suffix / peer_rate)
+        return suffix if min(keep_time, handoff_time) - split_time > TAIL_HANDOFF_COST else 0
+
+    def enqueue_split(self, idx, child_idx, suffix):
+        """Publish a suffix after its write boundary and checkpoint layout are set."""
+        with self.lock:
+            if idx not in self.inflight or child_idx in self.remaining or not 0 < suffix < self.remaining[idx]:
+                raise ValueError("Invalid active range split")
+            self.remaining[idx] -= suffix
+            self.remaining[child_idx] = suffix
+            self.queue.appendleft(child_idx)
 
     # ---- claiming ----------------------------------------------------------------------------------
     def claim(self, ip):
