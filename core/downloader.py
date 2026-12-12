@@ -970,7 +970,7 @@ class Downloader:
                         if got != eff_ip:
                             raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
                     written = local
-                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024
+                    chunk_sz = sched.read_block_size(ip, 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024)
                     try:
                         for data in r.iter_bytes(chunk_sz):
                             if abort.is_set() or not self._wait_if_paused():
@@ -1067,10 +1067,11 @@ class Downloader:
                         all_done.set()
 
         def spawn(ip, n):
-            sched.add_adapter(ip)
+            n = min(n, self.MAX_WORKERS - len(threads))
+            if not n:
+                return
+            sched.add_adapter(ip, capacity=n)
             for _ in range(n):
-                if len(threads) >= self.MAX_WORKERS and threads:
-                    return
                 with state_lock:
                     active_workers[0] += 1
                     all_done.clear()

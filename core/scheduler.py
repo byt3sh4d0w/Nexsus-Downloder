@@ -34,6 +34,8 @@ PREEMPT_COOLDOWN = 2.0
 PREEMPT_WINDOW = 0.5
 TAIL_HANDOFF_COST = 0.10  # s; minimum predicted saving to cover reacquisition and a new request
 MIN_SPLIT_SUFFIX = 64 * 1024
+MIN_READ_BLOCK = 64 * 1024
+READ_BLOCK_TARGET_SECONDS = 0.10
 
 
 class Adapter:
@@ -42,6 +44,7 @@ class Adapter:
         self.samples = deque()           # (monotonic time, bytes) inside WINDOW
         self.last_rate = None            # remembered while the adapter idles, so an idle slow adapter stays "slow"
         self.active = 0                  # workers currently transferring a range
+        self.capacity = 1                # workers assigned to this adapter
         self.fails = 0                   # consecutive failures
         self.strikes = 0                 # how many times in a row it was suspended (grows the cooldown)
         self.until = 0.0                 # suspended until (monotonic)
@@ -102,9 +105,11 @@ class RangeScheduler:
         self.fatal = None
 
     # ---- adapters --------------------------------------------------------------------------------
-    def add_adapter(self, ip):
+    def add_adapter(self, ip, *, capacity=1):
         with self.lock:
-            return self.adapters.setdefault(ip, Adapter(ip))
+            adapter = self.adapters.setdefault(ip, Adapter(ip))
+            adapter.capacity = capacity
+            return adapter
 
     def _total_rate(self, now):
         return sum((a.rate(now) or 0.0) for a in self.adapters.values() if not a.suspended(now))
@@ -186,7 +191,7 @@ class RangeScheduler:
             own_rate = adapter.rate(now)
             if not own_rate or not adapter.active:
                 return False
-            idle_rate = self._idle_peer_rate(adapter, now)
+            idle_rate = self._available_peer_rate(adapter, now)
             if idle_rate < own_rate / PREEMPT_FACTOR:
                 return False
             remaining = self.remaining[idx]
@@ -196,12 +201,33 @@ class RangeScheduler:
             self.tail_handoffs.add(idx)
             return True
 
-    def _idle_peer_rate(self, owner, now):
+    def _available_peer_rate(self, owner, now):
         return max(
-            (peer.rate(now) or 0.0 for peer in self.adapters.values()
-             if peer is not owner and not peer.active and not peer.suspended(now) and not peer.barred(now)),
+            ((peer.rate(now) or 0.0) / (peer.active + 1) for peer in self.adapters.values()
+             if peer is not owner and peer.active < peer.capacity
+             and not peer.suspended(now) and not peer.barred(now)),
             default=0.0,
         )
+
+    def read_block_size(self, ip, default):
+        """Give measured slow lanes more chances to act before a response ends."""
+        if default <= MIN_READ_BLOCK:
+            return default
+        with self.lock:
+            now = self.clock()
+            adapter = self.adapters[ip]
+            rate = adapter.rate(now)
+            if not rate:
+                return default
+            fastest = max(
+                (peer.rate(now) or 0.0 for peer in self.adapters.values()
+                 if peer is not adapter and not peer.suspended(now)),
+                default=0.0,
+            )
+            if fastest < rate / PREEMPT_FACTOR:
+                return default
+            target = rate * READ_BLOCK_TARGET_SECONDS / max(1, adapter.active)
+            return min(default, max(MIN_READ_BLOCK, int(target // MIN_READ_BLOCK) * MIN_READ_BLOCK))
 
     def split_suffix(self, idx, ip):
         """Estimate a suffix only when splitting beats keeping or handing off."""
@@ -213,7 +239,7 @@ class RangeScheduler:
         rate = owner.rate(now)
         if not rate or not owner.active:
             return 0
-        peer_rate = self._idle_peer_rate(owner, now)
+        peer_rate = self._available_peer_rate(owner, now)
         if not peer_rate:
             return 0
         owner_rate = rate / owner.active

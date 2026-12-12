@@ -26,6 +26,30 @@ class Clock:
 
 class SchedulerUnit(unittest.TestCase):
     """Pure scheduling logic with a fake clock."""
+
+    def test_slow_lane_uses_bounded_read_blocks_for_tail_decisions(self):
+        s = self.mk(2)
+        fast, slow = s.adapters[A], s.adapters[B]
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 256 * 1024)
+        fast.last_rate = 8 * MB
+        slow.last_rate = MB
+        slow.active = 4
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(B, 64 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(A, 256 * 1024), 256 * 1024)
+        slow.last_rate = fast.last_rate
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 256 * 1024)
+
+    def test_slow_tail_can_use_a_free_slot_on_a_busy_fast_adapter(self):
+        s = self.mk(2, MB)
+        s.claim(A)
+        donor = s.claim(B)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertFalse(s.should_preempt(donor, B))
+        s.add_adapter(A, capacity=4)
+        self.assertTrue(s.should_preempt(donor, B))
+
     def mk(self, n=40, size=1000, clock=None):
         s = S.RangeScheduler([(i, i * size, (i + 1) * size - 1) for i in range(n)], n * size, clock or Clock())
         for ip in (A, B): s.add_adapter(ip)

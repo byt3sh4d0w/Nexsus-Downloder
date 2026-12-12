@@ -34,7 +34,7 @@ Keep the current local desktop architecture. Do not introduce a web frontend, El
 4. For multi-network HTTP, the engine obtains eligible adapter source addresses and creates exclusive byte ranges.
 5. Workers request ranges, validate status and response headers, write at their offsets in the staging file, and report observed bytes. Legacy resumes keep their per-range temporary files.
 6. Scheduler uses measured throughput, failures, and remaining bytes in each queued range to decide which adapter can claim it. A resumed or requeued range keeps its original ID and saved progress.
-   When another measured adapter is idle near the end, a worker can shorten its own write boundary and enqueue the disjoint suffix if that is expected to finish sooner than either keeping or handing off the remainder. The original writer clips any subsequent response body to its new boundary before writing.
+   When another measured adapter has a free worker near the end, a worker can shorten its own write boundary and enqueue the disjoint suffix if that is expected to finish sooner than either keeping or handing off the remainder. The original writer clips any subsequent response body to its new boundary before writing.
 7. The engine validates part lengths, merges through a temporary output, and atomically renames when safe.
 8. GUI displays actual backend state/metrics and persistence records are updated.
 9. On restart, in-progress items are restored to a safe paused state and cleanup records can be retried.

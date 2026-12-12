@@ -176,3 +176,32 @@ the fast adapter spent a median 0.50 s idle and the slow adapter 0.07 s.
 In the six-adapter case, the median idle times in descending cap order were
 0.20, 0.22, 0.26, 0.16, 0.25, and 0.09 s. The totals include time at the tail
 after an adapter has finished its contribution.
+
+### Spare-worker handoffs and bounded read blocks
+
+On Arch Linux with Python 3.13.18, five traced 8 + 1 MB/s runs showed an empty
+queue as the fast adapter went idle. Three slow requests still held about
+128 KiB each. Their next 256 KiB read could complete the whole request, leaving
+no intervening scheduler decision. Reducing measured slow paths' read blocks
+alone changed the median from 7.66 to 7.67 MB/s. Allowing handoffs to spare
+workers on an adapter already transferring bytes reduced median fast-path idle
+time from 0.501 to 0.404 s in the traced runs.
+
+The table shows a separate five-trial comparison for each of the unchanged
+loopback scenarios. All 30 candidate outputs passed SHA-256. The utilization
+denominator for the shared scenario is the actual simulated 4 MB/s cap.
+
+| Scenario | MB/s, before → after | Utilization, before → after | Candidate elapsed time CoV | CPU seconds, before → after | Peak RSS MiB, before → after | Write wall ms, before → after |
+|---|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.70 → 7.69 | 96.2 → 96.2% | 0.1% | 0.451 → 0.436 | 74.4 → 74.5 | 17.7 → 20.0 |
+| 8 + 1 MB/s | 7.66 → 7.85 | 85.1 → 87.2% | 0.2% | 0.406 → 0.443 | 74.5 → 74.5 | 19.7 → 21.9 |
+| 40 + 5 MB/s, 256 MB | 41.98 → 42.03 | 93.3 → 93.4% | 0.3% | 2.978 → 2.534 | 531.7 → 531.8 | 237.4 → 191.4 |
+| 8 + 4 + 2 MB/s | 13.37 → 13.37 | 95.5 → 95.5% | 0.2% | 0.513 → 0.566 | 82.3 → 82.4 | 27.6 → 32.3 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 18.34 → 18.28 | 87.3 → 87.0% | 0.3% | 0.476 → 0.586 | 86.3 → 86.3 | 29.4 → 38.9 |
+| Shared 4 MB/s uplink | 3.90 → 3.90 | 97.4 → 97.4% | 0.4% | 0.276 → 0.307 | 51.6 → 51.8 | 10.7 → 12.0 |
+
+The six-path case had 153 → 155 median writes, with higher process CPU and
+write-call wall time in this run. The measurements include the loopback server
+and temporary filesystem. No candidate trial reported bytes discarded at a
+split boundary. The count excludes socket buffers, retransmissions and other
+bytes below the HTTP client iterator.
