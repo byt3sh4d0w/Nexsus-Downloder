@@ -59,6 +59,21 @@ class SchedulerUnit(unittest.TestCase):
         for _ in range(int(secs * 10)):
             clk.t += 0.1; s.on_bytes(ip, int(rate * 0.1))
 
+    def test_connection_targets_respect_budget_and_keep_each_admitted_path(self):
+        self.assertEqual(S.connection_targets([A, B, C], 8), {A: 3, B: 3, C: 2})
+        self.assertEqual(S.connection_targets([A, B], 8, {A: 8 * MB, B: MB}), {A: 7, B: 1})
+        self.assertEqual(S.connection_targets([A, B], 8, {A: 8 * MB}), {A: 4, B: 4})
+        self.assertEqual(S.connection_targets([A, B, C], 2), {A: 1, B: 1})
+
+    def test_unassigned_adapter_does_not_hold_back_a_live_path(self):
+        s = self.mk(2, MB)
+        s.add_adapter(A, capacity=0)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        s.left = MB
+        self.assertIsInstance(s.claim(B), int)
+        self.assertIsInstance(s.claim(B), int)
+
     def test_ranges_are_exclusive_and_all_complete(self):
         s = self.mk(10); got = []
         while True:
@@ -309,6 +324,24 @@ class SchedulerPerformance(Base):
         j.ADAPTER_REFRESH = 0.3; j.start(); j.wait(60)
         self.assertEqual(j.info.status, "COMPLETED", j.info.error); self.assertEqual(hashlib.sha256(open(out, "rb").read()).hexdigest(), s.sha())
         self.assertGreater(s.served.get(B, 0), 0.25 * 24 * MB); self.assertEqual(j.info.network_mode, "COMBINED")
+        self.assertEqual(sum(j.network_plan().values()), j.connections)
+
+    def test_rebalances_connections_without_exceeding_budget(self):
+        sim = self.sim(24 * MB, rates={A: 3 * MB, B: MB})
+        job, _ = make_downloader(D, sim, [A, B], connections=8, expected_sha256=sim.sha())
+        job.ADAPTER_REFRESH = 0.2
+        job.start()
+        plans = []
+        deadline = time.monotonic() + 20
+        while job.is_alive() and time.monotonic() < deadline:
+            plan = job.network_plan()
+            if plan and (not plans or plans[-1] != plan):
+                plans.append(plan)
+            time.sleep(0.02)
+        job.wait(1)
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        self.assertTrue(any(plan.get(A, 0) > 4 for plan in plans), plans)
+        self.assertTrue(all(sum(plan.values()) == 8 and plan.get(B, 0) >= 1 for plan in plans), plans)
 
     def test_no_silent_default_route_when_selected_adapters_vanish(self):
         s = self.sim(2 * MB, rates={})

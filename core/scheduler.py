@@ -38,6 +38,25 @@ MIN_READ_BLOCK = 64 * 1024
 READ_BLOCK_TARGET_SECONDS = 0.10
 
 
+def connection_targets(ips, budget, rates=None):
+    """Distribute a bounded pool while keeping one worker on each admitted path."""
+    if budget <= 0:
+        return {}
+    selected = tuple(dict.fromkeys(ips))[:budget]
+    if not selected:
+        return {}
+    observed = [rates.get(ip, 0.0) for ip in selected] if rates else []
+    if not observed or not min(observed) or max(observed) < 2 * min(observed):
+        per_adapter, extra = divmod(budget, len(selected))
+        return {ip: per_adapter + (index < extra) for index, ip in enumerate(selected)}
+
+    targets = dict.fromkeys(selected, 1)
+    for _ in range(budget - len(selected)):
+        ip = max(selected, key=lambda candidate: rates[candidate] / (targets[candidate] + 1))
+        targets[ip] += 1
+    return targets
+
+
 class Adapter:
     def __init__(self, ip):
         self.ip = ip
@@ -111,8 +130,16 @@ class RangeScheduler:
             adapter.capacity = capacity
             return adapter
 
+    def set_adapter_capacities(self, counts):
+        """Update the live assignments together after a worker changes paths."""
+        with self.lock:
+            for ip in counts:
+                self.adapters.setdefault(ip, Adapter(ip))
+            for ip, adapter in self.adapters.items():
+                adapter.capacity = counts.get(ip, 0)
+
     def _total_rate(self, now):
-        return sum((a.rate(now) or 0.0) for a in self.adapters.values() if not a.suspended(now))
+        return sum((a.rate(now) or 0.0) for a in self.adapters.values() if a.capacity and not a.suspended(now))
 
     def slower_than(self, ip, factor):
         """True if `ip` has *collapsed*: its short-tail rate is far below its own
@@ -145,7 +172,7 @@ class RangeScheduler:
                 return False
             best = 0.0
             for o in self.adapters.values():
-                if o is a or o.suspended(now):
+                if o is a or not o.capacity or o.suspended(now):
                     continue
                 r = self._tail_rate(o, now, PREEMPT_WINDOW)
                 if r > best:
@@ -221,7 +248,7 @@ class RangeScheduler:
                 return default
             fastest = max(
                 (peer.rate(now) or 0.0 for peer in self.adapters.values()
-                 if peer is not adapter and not peer.suspended(now)),
+                 if peer is not adapter and peer.capacity and not peer.suspended(now)),
                 default=0.0,
             )
             if fastest < rate / PREEMPT_FACTOR:
@@ -273,7 +300,8 @@ class RangeScheduler:
             mine = a.rate(now)
             # Liveness: with nothing in flight someone must take the range, and a worker is only held back for a FASTER adapter that
             # is actually available; otherwise holding back can only stall the download.
-            faster = any(o is not a and not o.suspended(now) and (o.rate(now) or 0.0) > (mine or 0.0) for o in self.adapters.values())
+            faster = any(o is not a and o.capacity and not o.suspended(now)
+                         and (o.rate(now) or 0.0) > (mine or 0.0) for o in self.adapters.values())
             if mine and self.inflight and faster:
                 # End-game guard. If this worker's share of the adapter would still be busy long after the whole job should be
                 # over at the combined rate, a faster adapter should take the range instead (this is what removes the

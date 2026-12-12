@@ -205,3 +205,31 @@ write-call wall time in this run. The measurements include the loopback server
 and temporary filesystem. No candidate trial reported bytes discarded at a
 split boundary. The count excludes socket buffers, retransmissions and other
 bytes below the HTTP client iterator.
+
+### Bounded connection allocation
+
+Arch Linux, Python 3.13.18. Five interleaved control and candidate transfers per
+scenario, using identical payload sizes, simulated caps and requested worker
+limits. All 60 outputs passed SHA-256. The control used the HTTP engine and
+scheduler from `1fd278b`. All candidate runs stayed within the configured
+worker budget. The old behavior allocated 12 workers to an eight-connection job
+after a second adapter appeared.
+
+| Scenario | Median MB/s, control → candidate | Median utilization | Candidate elapsed time CoV | CPU seconds, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.68 → 7.69 | 96.0 → 96.1% | 1.4% | 0.532 → 0.526 | 22.8 → 21.9 |
+| 8 + 1 MB/s | 7.86 → 7.86 | 87.3 → 87.3% | 0.9% | 0.482 → 0.490 | 23.4 → 25.6 |
+| 40 + 5 MB/s, 256 MB | 42.03 → 42.24 | 93.4 → 93.9% | 0.9% | 2.893 → 3.034 | 233.2 → 234.9 |
+| 8 + 4 + 2 MB/s | 13.30 → 13.36 | 95.0 → 95.4% | 0.4% | 0.476 → 0.521 | 23.5 → 26.6 |
+| Six independent paths | 18.31 → 18.27 | 87.2 → 87.0% | 0.4% | 0.549 → 0.565 | 33.3 → 34.6 |
+| Shared 4 MB/s uplink | 3.89 → 3.90 | 97.3 → 97.5% | 0.6% | 0.300 → 0.295 | 11.0 → 11.4 |
+
+The large asymmetric run shifted from four workers per adapter to seven on
+the fast adapter and one on the slow adapter. The shorter 8 + 1 and six-adapter
+runs retained their starting assignments. The three-path case used eight
+workers (3 + 3 + 2), down from the control's nine despite the same requested
+limit. The main benefit here is enforcing the limit and reusing existing slots
+as adapters appear. Throughput differences were small. Candidate trials reported
+zero client-iterator bytes discarded at split boundaries, a count that excludes
+lower-level buffering. The control's source preloading adds RSS overhead, so
+its peak RSS cannot establish a memory improvement.

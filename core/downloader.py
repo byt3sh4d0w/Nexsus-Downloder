@@ -9,13 +9,13 @@ import socket
 import time
 import threading
 from dataclasses import dataclass, field
-from collections import deque
+from collections import Counter, deque
 from urllib.parse import urlparse
 
 import httpx
 
 from .partmap import restore_layout
-from .scheduler import DONE, WAIT, MIN_SPLIT_SUFFIX, PREEMPT_COOLDOWN, RangeScheduler
+from .scheduler import DONE, WAIT, MIN_SPLIT_SUFFIX, PREEMPT_COOLDOWN, RangeScheduler, connection_targets
 from .security import (
     DestinationBlockedError,
     DestinationPolicy,
@@ -918,7 +918,11 @@ class Downloader:
         sched = self._sched = RangeScheduler(pending, total - self.info.done)
         state_lock = threading.Lock()
         errors, abort, all_done = [], threading.Event(), threading.Event()
-        threads, started, active_workers = [], {}, [0]
+        threads = []
+        current_ips, desired_ips = [], []
+        budget = min(self.connections, self.MAX_WORKERS)
+        last_proposal = None
+        exited = 0
         use_pwrite = hasattr(os, "pwrite")
         self.discarded_split_bytes = 0
 
@@ -1006,7 +1010,16 @@ class Downloader:
                 raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {owned_len} bytes.")
             return True
 
-        def worker(ip):
+        def report_assignment():
+            counts = Counter(current_ips)
+            sched.set_adapter_capacities(counts)
+            known = [ip for ip in counts if ip]
+            self.info.network_mode = "COMBINED" if len(known) > 1 else ("SINGLE-NETWORK" if known else "AUTO")
+            with self._lock:
+                self._network_plan = {(ip or "AUTO"): count for ip, count in counts.items()}
+
+        def worker(slot, ip):
+            nonlocal exited
             client = None
             fh = None
             fd = None
@@ -1020,6 +1033,20 @@ class Downloader:
                     fatal(_NonRetryableError(f"Could not write the download to disk: {exc}"))
                     return
                 while not self._stop.is_set() and not abort.is_set():
+                    with state_lock:
+                        next_ip = desired_ips[slot]
+                    if next_ip != ip:
+                        if client is not None:
+                            try:
+                                client.close()
+                            except (OSError, httpx.HTTPError):
+                                fatal(_NonRetryableError("Could not close a connection during reassignment."))
+                                return
+                            client = None
+                        with state_lock:
+                            ip = desired_ips[slot]
+                            current_ips[slot] = ip
+                            report_assignment()
                     idx = sched.claim(ip)
                     if idx is DONE:
                         return
@@ -1062,44 +1089,67 @@ class Downloader:
                     try: client.close()
                     except Exception: pass
                 with state_lock:
-                    active_workers[0] -= 1
-                    if active_workers[0] <= 0:
+                    exited += 1
+                    if exited == len(threads):
                         all_done.set()
 
-        def spawn(ip, n):
-            n = min(n, self.MAX_WORKERS - len(threads))
-            if not n:
-                return
-            sched.add_adapter(ip, capacity=n)
-            for _ in range(n):
-                with state_lock:
-                    active_workers[0] += 1
-                    all_done.clear()
-                t = threading.Thread(target=worker, args=(ip,), name=f"NexusRange-{len(threads)}", daemon=True)
-                threads.append(t); started[ip] = started.get(ip, 0) + 1; t.start()
+        def eligible():
+            return self._valid_network_ips() or ([None] if not self.network_ips else [])
 
         def balance():
-            ips = self._valid_network_ips() or ([None] if not self.network_ips else [])
-            fresh = [ip for ip in ips if ip not in started]
-            if not fresh:
+            nonlocal last_proposal
+            ips = list(dict.fromkeys(eligible()))[:budget]
+            if not ips:
+                last_proposal = None
                 return
-            per = max(1, -(-self.connections // (len(started) + len(fresh))))
-            for ip in fresh:
-                spawn(ip, per)
-            n_ips = [ip for ip in started if ip]
-            self.info.network_mode = "COMBINED" if len(n_ips) > 1 else ("SINGLE-NETWORK" if n_ips else "AUTO")
-            with self._lock:
-                self._network_plan = {(ip or "AUTO"): n for ip, n in started.items()}
+            with state_lock:
+                proposed = Counter(desired_ips)
+                topology_changed = set(ips) != set(proposed)
+                if topology_changed:
+                    last_proposal = None
+                if not topology_changed and current_ips != desired_ips:
+                    return
+                rates = None
+                if not topology_changed:
+                    with sched.lock:
+                        stats = sched.report()
+                        remaining = sched.left
+                    rates = {ip: stats[ip]["rate"] for ip in ips
+                             if stats[ip]["rate"] and not stats[ip]["suspended"]}
+                    if len(rates) != len(ips) or remaining < 0.75 * sum(rates.values()):
+                        last_proposal = None
+                        return
+                targets = connection_targets(ips, budget, rates)
+                if proposed == targets:
+                    last_proposal = None
+                    return
+                if not topology_changed and last_proposal != targets:
+                    last_proposal = targets
+                    return
+                missing = [ip for ip in ips for _ in range(max(0, targets[ip] - proposed[ip]))]
+                for slot, ip in enumerate(desired_ips):
+                    if proposed[ip] <= targets.get(ip, 0) or not missing:
+                        continue
+                    proposed[ip] -= 1
+                    desired_ips[slot] = missing.pop(0)
+                    if not topology_changed:
+                        break
 
-        balance()
-        if not threads:
+        initial = connection_targets(eligible(), budget)
+        if not initial:
             raise RuntimeError("None of the selected network adapters is online.")
+        current_ips.extend(ip for ip, count in initial.items() for _ in range(count))
+        desired_ips.extend(current_ips)
+        report_assignment()
+        for slot, ip in enumerate(current_ips.copy()):
+            threads.append(threading.Thread(target=worker, args=(slot, ip), name=f"NexusRange-{slot}", daemon=True))
+        for thread in threads:
+            thread.start()
         next_look = time.monotonic() + self.ADAPTER_REFRESH
         while not all_done.wait(0.1):
             if time.monotonic() >= next_look and not abort.is_set():
                 next_look = time.monotonic() + self.ADAPTER_REFRESH
-                try: balance()
-                except Exception: pass
+                balance()
         for t in threads:
             t.join()
 
