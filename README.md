@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-![Version](https://img.shields.io/badge/version-v10.5.0-ff9a3c) ![CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
+![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -166,6 +166,23 @@ docs/                assets, diagrams, interactive workflow page
 ## Installation
 
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
+
+**New users (download the latest version)**
+
+Download a source archive from [GitHub Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) (when available) or clone the repository:
+
+```bash
+git clone https://github.com/byt3sh4d0w/Nexsus-Downloder.git
+cd Nexsus-Downloder
+```
+
+**Existing users (update your local repository)**
+
+```bash
+git pull
+```
+
+Then rerun the `pip install -r requirements.txt` command below inside your existing virtual environment (`.venv`) to refresh dependencies.
 
 **Windows (PowerShell)**
 
