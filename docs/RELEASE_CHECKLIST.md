@@ -2,7 +2,8 @@
 
 ## 1. License
 - [x] LICENSE present, MIT text complete.
-- [ ] Copyright holder is confirmed (currently placeholder "Nexus Downloader Contributors").
+- [x] Ayush Sharma confirmed the copyright notice and MIT authorization for his original application code.
+- [x] Logo provenance and redistribution permission are recorded in `THIRD_PARTY_NOTICES.md`.
 
 ## 2. Third-party notices
 - [x] THIRD_PARTY_NOTICES.md lists direct dependencies and their licenses:
@@ -48,6 +49,6 @@
 ## 8. Verdict
 READY WITH WARNINGS.
 - The core download engine, scheduler and GUI are functional and tested.
-- Remaining: confirm copyright holder, run the failing UI/regression tests to green,
+- Remaining: run the failing UI/regression tests to green,
   exercise torrent tests, add a packaging recipe, and check Python 3.13 + transitive
   dependency licenses before a binary release.
