@@ -37,3 +37,8 @@ If you discover a secret (API key, token, password) in the repository, its histo
 - Local history and settings are stored unencrypted in your user profile.
 
 Details, evidence and the full list: [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [SECURITY_MODEL.md](SECURITY_MODEL.md), [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md).
+
+## Dependency hygiene
+
+- `requirements.txt` enforces `certifi>=2026.10.19`, `httpx>=0.25,<1.0`, and `httpcore>=1.0,<2.0`.
+- Contributors can audit an installed environment using `pip-audit` against the active virtual environment before submitting dependency updates.

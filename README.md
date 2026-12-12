@@ -39,7 +39,7 @@ Its main strengths, all present in the source:
 - Real file name taken from `Content-Disposition` or the URL; `Content-MD5` verified when the server sends it.
 
 **Multi-connection downloading**
-- For servers that support byte ranges, workers fetch 0.5–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
+- For servers that support byte ranges, workers fetch 384 KiB–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
 - If a server's range answers cannot be trusted, the download falls back to one sequential stream. The engine validates `206` and `Content-Range` and sends `If-Range` when it has a remote validator to avoid mixing file versions.
 
 **Multi-network**
@@ -61,6 +61,16 @@ Its main strengths, all present in the source:
 
 **Appearance and settings**
 - Dark (default), Light and System themes, accent colour, reduced motion; settings are saved in `settings.json`.
+
+### Feature comparison
+
+| Capability | Typical browser downloader | Nexus Downloader v10.5 |
+|---|---|---|
+| Multi-connection byte-range transfer | Single stream | Up to 32 workers, shared range queue, zero-merge positional `.part` writes |
+| Multi-network aggregation | Single OS default route | Optional per-adapter source-IP binding with adaptive scheduler |
+| Crash & corrupt-DB recovery | Often loses state or restarts | `.partmap` atomic resume, SQLite corruption quarantine, startup temp cleanup |
+| BitTorrent & magnet links | Not built in | Integrated `libtorrent` engine with magnet metadata preview & file priorities |
+| Security & link hygiene | Varies by browser | TLS verified, HTTPS→HTTP downgrade refusal, filename & path-traversal guards |
 
 ## Visual product gallery
 
@@ -169,7 +179,11 @@ py -3.13 -m venv .venv
 
 **Linux and macOS**
 
-Run `PYTHON=python3.13 bash run_nexus.sh` or set up the environment manually. On Debian or Ubuntu, install `libxcb-cursor0` if Qt reports an `xcb` plugin error.
+Run `PYTHON=python3.13 bash run_nexus.sh` or set up the environment manually. Never reuse a Windows virtual environment directory on Linux or macOS; create a fresh Linux/macOS `.venv`.
+
+- **Debian / Ubuntu:** `sudo apt install libxcb-cursor0 libegl1 libgl1 libxkbcommon0 libdbus-1-3` if Qt reports an `xcb` plugin error.
+- **Arch Linux:** `sudo pacman -S xcb-util-cursor libxkbcommon` (or use `QT_QPA_PLATFORM=wayland` on Wayland, `QT_QPA_PLATFORM=offscreen` for headless tests).
+- **Fedora:** `sudo dnf install xcb-util-cursor libxkbcommon`.
 
 ```bash
 python3.13 -m venv .venv
@@ -229,7 +243,7 @@ All 30 transfers passed SHA-256 verification in the five-trial Windows loopback 
 
 ```text
 Nexus-Downloader/
-├── main.py  run_nexus.bat  requirements.txt  requirements-dev.txt  pyproject.toml
+├── main.py  run_nexus.bat  run_nexus.sh  requirements.txt  requirements-dev.txt  pyproject.toml
 ├── core/  database/  gui/  tests/  assets/
 ├── docs/assets/  docs/diagrams/  docs/visual-workflow/  docs/security-repro/
 └── README.md  SECURITY.md  SECURITY_AUDIT.md  SECURITY_MODEL.md  SECURITY_TEST_RESULTS.md

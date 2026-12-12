@@ -125,3 +125,14 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
 - The shared seeder fixture used a predicted port, even when libtorrent bound a different one. Occupying the predicted port reproduced the magnet metadata timeout in 21.842s. The fixture now requests an ephemeral loopback port and advertises the bound endpoint after libtorrent reports readiness. The same busy-port test passed in 3.848s. The torrent-flow teardown also cancels previews and waits for their actual session removal. An abandoned-preview probe confirmed the shared session was empty after teardown.
 - Windows Python 3.12.10 passed ten recheck repeats in 64.808s and all 61 torrent tests in 85.772s. Python 3.13.17 passed ten repeats in 66.404s and all 61 torrent tests in 81.901s. Ruff, `pip check`, `compileall`, and `git diff --check` passed.
 - The full updated suites with Certifi 2026.11.20 passed 274 tests on both Windows Python versions, in 689.873s on 3.12.10 and 655.054s on 3.13.17, with zero failures or skips.
+
+## Post-merge Linux verification (`ff06abb` / `f4dbe4f`, Arch Linux)
+
+- **PR #3 Hosted CI (`ff06abb`):** **16 / 16** checks passed (`lint` and `tests` on `push` and `pull_request` across `linux 3.12/3.13`, `windows 3.12/3.13`, `macos 3.12/3.13`). Merged into `main` at `f4dbe4f` (`2026-12-12T10:05:34Z`).
+- **Local Arch Linux Python `3.13.18` (isolated venv, `PySide6==6.12.1`, `libtorrent==2.1.3`, `httpx==0.29.0`, `certifi==2026.11.20`, `QT_QPA_PLATFORM=offscreen`):**
+  - `ruff check .` → `All checks passed!` (`exit 0`)
+  - `uv pip check` → `All installed packages are compatible` (`exit 0`)
+  - `python -m compileall -q core gui database tests main.py` → `exit 0`
+  - `tests.test_responsive` (isolated `HOME`) → **6 / 6 OK** in `14.866s` (`0` failures, `0` skips)
+  - 15-module `unittest` suite → **268 / 268 OK** in `405.594s` (`0` failures, `0` skips)
+  - **Total:** **274 / 274 passing, 0 failures, 0 skips.**
