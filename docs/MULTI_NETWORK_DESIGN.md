@@ -8,6 +8,7 @@ For HTTP/HTTPS downloads the engine opens several byte-range requests using the 
 - A shorter 0.75 s tail (RESPONSIVE) is used as min(full, tail) so a *collapsing* rate reaches the scheduler within ~0.75 s. On a rising rate the longer window still wins (the safe direction).
 - slower_than(ip, factor) returns True only when an adapter's short-tail rate is below both factor * its own longer-window average AND factor * the best other adapter's short-tail rate. The first condition distinguishes a sudden collapse from a stable asymmetric pair.
 - When the comparison triggers, the worker closes its response and requeues the unfinished range. Its recorded prefix stays on disk and the next worker requests only the remaining bytes. Closing the response can leave unread bytes in flight. The adapter pauses claims for PREEMPT_COOLDOWN (2 s).
+- When the pending queue is empty, each range can also be handed off once if an idle adapter has at least twice the measured rate and the estimated saving exceeds 100 ms. The scheduler applies the donor's cooldown and returns the range to the queue under the same lock.
 - Circuit breaker: SUSPEND_AFTER=2 consecutive failures -> exponential cooldown (3 s to 20 s cap). MAX_ATTEMPTS=6 failures of one range fails the whole download.
 - The coordinator checks for newly available adapters every ADAPTER_REFRESH=0.5 s. Virtual adapters are excluded by default.
 

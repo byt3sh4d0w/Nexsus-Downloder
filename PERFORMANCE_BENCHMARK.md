@@ -123,3 +123,20 @@ time inside positional writes across concurrent workers. It does not measure
 physical disk I/O. Excess server payload is the simulator's sent-byte total
 above the file size, including bytes buffered in the sender when a response
 is interrupted. It cannot establish exact client-side duplicate bytes.
+
+### Bounded tail handoff
+
+The same five-trial protocol was repeated with one optional handoff per range
+when the pending queue is empty and an idle adapter is predicted to finish
+sooner. All 30 candidate transfers passed SHA-256. The 8 + 1 MB/s median
+increased from 7.51 to 7.67 MB/s, still below the 8 MB/s fast-path cap. The
+other medians showed no material change at this sample size.
+
+| Scenario | Time, s | MB/s | Utilization | Time CoV | CPU seconds | Peak RSS, MiB | Write call time, ms | HTTP requests | Max excess server payload, bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 3.12 | 7.69 | 96.2% | 1.6% | 0.46 | 74.4 | 18.9 | 63 | 0 |
+| 8 + 1 MB/s | 3.13 | 7.67 | 85.2% | 0.4% | 0.44 | 74.4 | 19.9 | 64 | 32768 |
+| 40 + 5 MB/s, 256 MB | 6.10 | 41.97 | 93.3% | 0.1% | 2.94 | 531.7 | 223.1 | 97 | 0 |
+| 8 + 4 + 2 MB/s | 2.10 | 13.32 | 95.1% | 0.1% | 0.53 | 82.3 | 26.9 | 73 | 0 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 1.64 | 18.31 | 87.2% | 6.0% | 0.57 | 86.2 | 37.1 | 78 | 32768 |
+| Shared 4 MB/s uplink | 3.06 | 3.92 | 98.0% | 0.5% | 0.32 | 51.6 | 11.7 | 32 | 65536 |

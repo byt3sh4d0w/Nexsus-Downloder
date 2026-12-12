@@ -100,6 +100,37 @@ class SchedulerUnit(unittest.TestCase):
         self.assertIn(first, s.inflight)
         self.assertEqual(s.claim(B), second)
 
+    def test_slow_tail_handoff_preserves_progress_and_cooldown(self):
+        clk = Clock()
+        s = self.mk(1, MB, clk)
+        idx = s.claim(B)
+        s.on_bytes(B, MB // 2, range_id=idx)
+        clk.t += S.WINDOW + 1
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertTrue(s.should_preempt(idx, B))
+        self.assertIs(s.claim(A), S.WAIT, "the first worker still owns the range")
+        s.release(idx, B, cooldown=S.PREEMPT_COOLDOWN)
+        self.assertIs(s.claim(B), S.WAIT, "the donor cannot immediately reclaim it")
+        self.assertEqual(s.claim(A), idx)
+        self.assertEqual(s.remaining[idx], MB // 2)
+        s.release(idx, A)
+        clk.t += S.PREEMPT_COOLDOWN + 1
+        s.adapters[A].until = clk.t + 1
+        self.assertEqual(s.claim(B), idx)
+        clk.t += 2
+        self.assertFalse(s.should_preempt(idx, B), "each range can hand off at the tail once")
+
+    def test_tail_handoff_does_not_interrupt_useful_work(self):
+        clk = Clock()
+        s = self.mk(2, MB, clk)
+        idx = s.claim(B)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertFalse(s.should_preempt(idx, B), "a free worker can claim queued work")
+        s.claim(A)
+        self.assertFalse(s.should_preempt(idx, B), "the other adapter is busy")
+
 
 class VirtualInterfaces(unittest.TestCase):
     def test_virtual_names_are_recognised_and_start_excluded(self):
@@ -289,6 +320,42 @@ class SimultaneousJobs(Base):
 
 
 class Reliability(Base):
+    def test_preempted_range_preserves_exact_write_coverage(self):
+        size = 4 * MB
+        sim = self.sim(size, rates={A: 4 * MB, B: 2 * MB})
+        job, out = make_downloader(D, sim, [A, B], expected_sha256=sim.sha())
+        write = job._write_range_at
+        writes = []
+        lock = threading.Lock()
+        preempted = threading.Event()
+
+        def record_write(fd, fh, use_pwrite, pos, data):
+            write(fd, fh, use_pwrite, pos, data)
+            with lock:
+                writes.append((pos, len(data)))
+
+        def hand_off_once(scheduler, idx, ip):
+            with lock:
+                if ip != B or preempted.is_set():
+                    return False
+                preempted.set()
+                return True
+
+        with mock.patch.object(job, "_write_range_at", side_effect=record_write):
+            with mock.patch.object(S.RangeScheduler, "should_preempt", hand_off_once):
+                job.start()
+                job.wait(20)
+
+        self.assertTrue(preempted.is_set())
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        cursor = 0
+        for start, length in sorted(writes):
+            self.assertEqual(start, cursor, "a resumed write overlaps or leaves a hole")
+            cursor += length
+        self.assertEqual(cursor, size)
+        with open(out, "rb") as completed:
+            self.assertEqual(hashlib.file_digest(completed, "sha256").hexdigest(), sim.sha())
+
     def test_pause_resume(self):
         s = self.sim(16 * MB, rates={A: 3 * MB, B: 3 * MB}); j, out = make_downloader(D, s, [A, B]); j.start(); time.sleep(1.0)
         j.pause(); time.sleep(0.6); d1 = j.info.done; time.sleep(1.0)

@@ -32,6 +32,7 @@ MAX_ATTEMPTS = 6         # failures of one range before the whole download is fa
 PREEMPT_FACTOR = 0.5
 PREEMPT_COOLDOWN = 2.0
 PREEMPT_WINDOW = 0.5
+TAIL_HANDOFF_COST = 0.10  # s; minimum predicted saving to cover reacquisition and a new request
 
 
 class Adapter:
@@ -94,6 +95,7 @@ class RangeScheduler:
         self.queue = deque(i for i, _, _ in ranges)
         self.inflight = set()
         self.attempts = {}
+        self.tail_handoffs = set()
         self.left = int(left)
         self.adapters = {}
         self.fatal = None
@@ -171,12 +173,31 @@ class RangeScheduler:
             return 0.0
         return sum(n for _, n in a.samples) / max(span, MIN_OBS)
 
-    def bar(self, ip, seconds):
-        """Put `ip` on a short hold after it handed a range back (see PREEMPT_COOLDOWN)."""
+    def should_preempt(self, idx, ip):
+        """Allow one tail handoff when an idle, measured faster adapter can help."""
         with self.lock:
-            a = self.adapters.get(ip)
-            if a is not None:
-                a.preempt_until = self.clock() + seconds
+            if self.slower_than(ip, PREEMPT_FACTOR):
+                return True
+            if self.queue or idx in self.tail_handoffs:
+                return False
+            now = self.clock()
+            adapter = self.adapters[ip]
+            own_rate = adapter.rate(now)
+            if not own_rate or not adapter.active:
+                return False
+            idle_rate = max(
+                (other.rate(now) or 0.0 for other in self.adapters.values()
+                 if other is not adapter and not other.active and not other.suspended(now) and not other.barred(now)),
+                default=0.0,
+            )
+            if idle_rate < own_rate / PREEMPT_FACTOR:
+                return False
+            remaining = self.remaining[idx]
+            saving = remaining * (adapter.active / own_rate - 1 / idle_rate)
+            if saving <= TAIL_HANDOFF_COST:
+                return False
+            self.tail_handoffs.add(idx)
+            return True
 
     # ---- claiming ----------------------------------------------------------------------------------
     def claim(self, ip):
@@ -220,12 +241,16 @@ class RangeScheduler:
             self.inflight.discard(idx); a = self.adapters[ip]
             a.active = max(0, a.active - 1); a.ranges += 1; a.fails = 0; a.strikes = max(0, a.strikes - 1)   # re-admission
 
-    def release(self, idx, ip):
+    def release(self, idx, ip, *, cooldown=0.0):
         """Worker stopped/paused-cancelled without finishing: give the range back untouched (no strike)."""
         with self.lock:
             if idx in self.inflight:
-                self.inflight.discard(idx); self.queue.appendleft(idx)
-            self.adapters[ip].active = max(0, self.adapters[ip].active - 1)
+                self.inflight.remove(idx)
+                adapter = self.adapters[ip]
+                adapter.active -= 1
+                if cooldown:
+                    adapter.preempt_until = max(adapter.preempt_until, self.clock() + cooldown)
+                self.queue.appendleft(idx)
 
     def fail(self, idx, ip, exc):
         """A range attempt failed. The range goes back to the queue; the adapter may be suspended.

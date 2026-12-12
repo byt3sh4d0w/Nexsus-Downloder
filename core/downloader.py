@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .scheduler import DONE, WAIT, PREEMPT_FACTOR, PREEMPT_COOLDOWN, RangeScheduler
+from .scheduler import DONE, WAIT, PREEMPT_COOLDOWN, RangeScheduler
 from .security import (
     DestinationBlockedError,
     DestinationPolicy,
@@ -965,7 +965,7 @@ class Downloader:
                             with state_lock:
                                 self.info.done = min(total, self.info.done + len(data))
                             sched.on_bytes(ip, len(data), range_id=idx)
-                            if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
+                            if written < max_len and sched.should_preempt(idx, ip):
                                 return _PREEMPT
                             self._update_speed(self.info.done)
                     except OSError as exc:
@@ -1013,7 +1013,7 @@ class Downloader:
                         self._stop.wait(delay)
                         continue
                     if ok is _PREEMPT:
-                        sched.release(idx, ip); sched.bar(ip, PREEMPT_COOLDOWN)
+                        sched.release(idx, ip, cooldown=PREEMPT_COOLDOWN)
                         save_map()
                         self._stop.wait(0.2)
                         continue
@@ -1182,7 +1182,7 @@ class Downloader:
                                 # must not keep ranges it claimed while its measurement was
                                 # stale. Hand the rest back: the part file already holds what
                                 # we wrote, so a faster adapter claims it and resumes there.
-                                if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
+                                if written < max_len and sched.should_preempt(idx, ip):
                                     return _PREEMPT
                                 self._update_speed(self.info.done)
                     except OSError as exc:
@@ -1223,7 +1223,7 @@ class Downloader:
                         # The adapter became much slower than another viable one: hand the
                         # range back (partial progress is kept on disk) and bar this adapter
                         # briefly so it does not immediately reclaim the same range.
-                        sched.release(idx, ip); sched.bar(ip, PREEMPT_COOLDOWN)
+                        sched.release(idx, ip, cooldown=PREEMPT_COOLDOWN)
                         self._stop.wait(0.2)
                         continue
                     if not ok:
