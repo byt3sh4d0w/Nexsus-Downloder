@@ -90,7 +90,7 @@ class RangeScheduler:
         # RLock: rate()/slower_than() are called while the lock is already held (claim ->
         # _total_rate -> rate, and slower_than -> rate), so a plain Lock would deadlock.
         self.lock = threading.RLock()
-        self.size = {i: b - a + 1 for i, a, b in ranges}
+        self.remaining = {i: b - a + 1 for i, a, b in ranges}
         self.queue = deque(i for i, _, _ in ranges)
         self.inflight = set()
         self.attempts = {}
@@ -197,7 +197,7 @@ class RangeScheduler:
                 # over at the combined rate, a faster adapter should take the range instead (this is what removes the
                 # "wait for the slow adapter" tail). Far from the end the budget is large, so slow adapters keep contributing.
                 budget = max(FLOOR, SLACK * self.left / max(self._total_rate(now), mine))
-                if self.size[self.queue[0]] / (mine / (a.active + 1)) > budget:
+                if self.remaining[self.queue[0]] / (mine / (a.active + 1)) > budget:
                     return WAIT
                 # A *collapsed* adapter (suddenly much slower than another viable one) must not be handed NEW ranges
                 # either, while something is in flight. Its in-flight ranges are handed back by the worker (fetch() ->
@@ -209,8 +209,10 @@ class RangeScheduler:
             idx = self.queue.popleft(); self.inflight.add(idx); a.active += 1
             return idx
 
-    def on_bytes(self, ip, n):
+    def on_bytes(self, ip, n, *, range_id=None):
         with self.lock:
+            if range_id is not None:
+                self.remaining[range_id] -= n
             a = self.adapters[ip]; a.samples.append((self.clock(), n)); a.bytes += n; self.left = max(0, self.left - n)
 
     def complete(self, idx, ip):

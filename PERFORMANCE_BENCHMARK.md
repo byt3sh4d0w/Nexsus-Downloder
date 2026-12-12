@@ -84,3 +84,42 @@ The process write I/O column records the cumulative change in `psutil.Process().
 
 - **Zero-Merge Engine Active (with Legacy Fallback):** `Downloader._multi()` delegates by default to `_multi_zeromerge()` (single `.part` positional writes + `.partmap` + atomic `os.replace()`), eliminating the `2x` `.parts/` -> `.merge` file copy. Legacy `.parts/` + `.merge` is retained only as a compatibility fallback via `_use_legacy_merge()` when resuming pre-existing `.parts/` directories.
 - **Rust Evaluation:** Profiling confirms throughput is bounded by network/TLS I/O (`httpx`/`ssl`) and disk writes rather than Python CPU loops; selective Rust integration (`PyO3`/`maturin`) is **not** justified at this stage.
+
+## Phase 3 Linux loopback baseline and pending-range correction
+
+Arch Linux, CPython 3.13.18. Five combined trials per scenario on stable commit
+`7bfc2ee` and five after the remaining-byte correction. The runs use the same
+payload sizes, simulated caps and connection settings as `tests/bench_multinet.py`
+(8 workers requested, 12 for six adapters). Each trial uses a fresh process and
+checks SHA-256 in the downloader and again after publication. All 60 transfers
+passed. Equal and three-adapter paths already approached 96% in the Linux
+baseline. The correction allows small requeued ranges to be picked up sooner.
+The healthy-path results show no clear throughput gain.
+
+| Scenario | Time, s | MB/s | Utilization | Elapsed time CoV |
+|---|---:|---:|---:|---:|
+| 4 + 4 MB/s | 3.13 → 3.12 | 7.68 → 7.70 | 96.0 → 96.3 | 1.7% → 1.5% |
+| 8 + 1 MB/s | 3.19 → 3.19 | 7.52 → 7.51 | 83.5 → 83.5 | 0.1% → 5.7% |
+| 40 + 5 MB/s, 256 MB | 6.10 → 6.10 | 41.95 → 41.96 | 93.2 → 93.2 | 0.4% → 0.1% |
+| 8 + 4 + 2 MB/s | 2.10 → 2.10 | 13.35 → 13.36 | 95.4 → 95.4 | 0.2% → 1.0% |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 1.65 → 1.64 | 18.19 → 18.31 | 86.6 → 87.2 | 5.9% → 6.4% |
+| Shared 4 MB/s uplink | 3.08 → 3.08 | 3.89 → 3.90 | 97.4 → 97.5 | 0.3% → 0.1% |
+
+All comparisons read baseline → candidate. Utilization uses the 4 MB/s shared
+cap for the shared-uplink scenario. Other scenarios use the sum of the independent
+simulated caps.
+
+| Scenario | CPU seconds | Peak RSS, MiB | Write call time, ms | HTTP requests | Excess server payload, bytes |
+|---|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 0.48 → 0.48 | 74.4 → 74.4 | 19.6 → 19.3 | 63 → 63 | 0 → 0 |
+| 8 + 1 MB/s | 0.43 → 0.41 | 74.4 → 74.4 | 19.7 → 19.1 | 63 → 63 | 0 → 0 |
+| 40 + 5 MB/s, 256 MB | 2.97 → 2.82 | 531.6 → 531.7 | 235.0 → 216.1 | 97 → 97 | 0 → 0 |
+| 8 + 4 + 2 MB/s | 0.58 → 0.54 | 82.3 → 82.3 | 28.8 → 27.0 | 73 → 73 | 0 → 0 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 0.48 → 0.56 | 86.3 → 86.2 | 25.7 → 39.9 | 78 → 78 | 0 → 0 |
+| Shared 4 MB/s uplink | 0.30 → 0.31 | 51.6 → 51.8 | 11.2 → 11.1 | 33 → 33 | 32768 → 32768 |
+
+CPU and peak RSS include the local HTTP simulator. Write call time sums wall
+time inside positional writes across concurrent workers. It does not measure
+physical disk I/O. Excess server payload is the simulator's sent-byte total
+above the file size, including bytes buffered in the sender when a response
+is interrupted. It cannot establish exact client-side duplicate bytes.

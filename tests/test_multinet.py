@@ -87,6 +87,19 @@ class SchedulerUnit(unittest.TestCase):
         s = self.mk(1, 10); i = s.claim(A); s.release(i, A)
         self.assertEqual((s.adapters[A].errors, s.adapters[A].fails), (0, 0)); self.assertEqual(s.claim(B), i)
 
+    def test_tail_claim_uses_remaining_bytes_of_released_range(self):
+        clk = Clock()
+        s = self.mk(2, MB, clk)
+        first = s.claim(A)
+        second = s.claim(A)
+        s.on_bytes(A, MB - 10_000, range_id=second)
+        s.release(second, A)
+        clk.t += S.WINDOW + 1
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertIn(first, s.inflight)
+        self.assertEqual(s.claim(B), second)
+
 
 class VirtualInterfaces(unittest.TestCase):
     def test_virtual_names_are_recognised_and_start_excluded(self):

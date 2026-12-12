@@ -1,19 +1,19 @@
 # Multi-Network Aggregation Design - Nexus Downloader v10.5
 
 ## 1. What it does
-For HTTP/HTTPS downloads the engine opens several byte-range requests and binds each to a different local interface source IP. Ranges are small (512 KiB-16 MiB, ~8 per connection) and pulled from one shared queue, so a worker that finishes a range claims the next one immediately. Fast adapters naturally serve more ranges; a slow adapter is only held back near the tail, when its share would finish long after the whole job at the combined rate.
+For HTTP/HTTPS downloads the engine opens several byte-range requests using the selected local source IPs. Ranges target 12 per configured connection, with a nominal size between 384 KiB and 16 MiB. Workers pull from one shared queue, so faster adapters naturally serve more ranges. Near completion the scheduler can defer a claim when its remaining bytes would take too long on that adapter.
 
 ## 2. Adaptive scheduling (core/scheduler.py)
 - Per-adapter throughput is measured over a 4 s sliding window (WINDOW).
 - A shorter 0.75 s tail (RESPONSIVE) is used as min(full, tail) so a *collapsing* rate reaches the scheduler within ~0.75 s. On a rising rate the longer window still wins (the safe direction).
 - slower_than(ip, factor) returns True only when an adapter's short-tail rate is below both factor * its own longer-window average AND factor * the best other adapter's short-tail rate. The first condition distinguishes a sudden collapse from a stable asymmetric pair.
-- A worker whose adapter matches slower_than hands its in-flight range back to the queue (_PREEMPT). The part file already holds whatever was written, so a faster adapter claims it and resumes from the last byte - no bytes lost, no overlap. The slow adapter is then bar()red for PREEMPT_COOLDOWN (2 s).
+- When the comparison triggers, the worker closes its response and requeues the unfinished range. Its recorded prefix stays on disk and the next worker requests only the remaining bytes. Closing the response can leave unread bytes in flight. The adapter pauses claims for PREEMPT_COOLDOWN (2 s).
 - Circuit breaker: SUSPEND_AFTER=2 consecutive failures -> exponential cooldown (3 s to 20 s cap). MAX_ATTEMPTS=6 failures of one range fails the whole download.
-- Adapters appearing mid-download are adopted every ADAPTER_REFRESH=2 s. Virtual adapters (VPN/VM/container) are listed but off by default and never counted as independent bandwidth.
+- The coordinator checks for newly available adapters every ADAPTER_REFRESH=0.5 s. Virtual adapters are excluded by default.
 
 ## 3. Binding and protocol correctness
 - Binding uses the adapter's IPv4 source address via httpx.HTTPTransport(local_address=ip).
-- The app verifies the connection left from the bound address (_AdapterMismatch).
+- The app compares the TCP socket's local address to the requested address (_AdapterMismatch). Physical egress requires separate measurement.
 - On Windows a source IP does NOT strictly force the egress NIC; the routing table decides. IP_UNICAST_IF is not implemented (could not be tested here).
 - Aggregation only helps when paths are sufficiently independent and the server supports parallel ranges. Torrent traffic uses libtorrent's own networking and is outside the HTTP range scheduler.
 
@@ -41,3 +41,34 @@ After fix:
 - Combining only helps with independent paths and a range-capable server. Behind one shared uplink or a server-side cap there is no gain, and combined is not guaranteed to beat the fastest adapter alone.
 - Real hardware claims require documented measurements (OS, interface setup, server, file size, selected adapters, times, hashes, observed interface traffic). This repository contains only loopback simulations.
 - Light/system theme is implemented but not exercised on a real display.
+
+## 6. Physical verification procedure
+
+Use a Windows, Linux, or macOS machine with two active interfaces on independent
+uplinks, such as Wi-Fi and a tethered phone. Use a controlled HTTPS endpoint
+reachable from both uplinks with a stable validator, byte-range support, a known
+SHA-256 digest, and capacity above the combined uplinks. Choose a file large
+enough to sustain each transfer for at least 30 seconds.
+
+1. Record the OS version, interface names, local IPs, server IP and configured
+   connection count. Capture the test server's TCP flows on both interfaces
+   with an approved packet capture tool such as Wireshark.
+2. Run five transfers per interface alone and five with both selected, using
+   the same file, connection count and speed limit. Use a fresh destination
+   each time. Record elapsed time and verify every output's SHA-256.
+3. Match each connection's local source, remote IP and TCP port to the
+   interface carrying its SYN and response data. Record per-interface payload
+   from the app alongside the capture. Other applications' interface traffic
+   is outside this measurement.
+4. Compare medians and the spread of trials. Use the sum of isolated path
+   measurements only after checking the paths and server can sustain that
+   combined rate. For a shared uplink, use its independently measured capacity.
+
+Keep OS routes and firewall settings as configured. If a path fails to carry the
+expected flows, record the result and the routing state before evaluating any
+socket option changes. Candidates for an isolated follow-up experiment include
+[`IP_UNICAST_IF` on Windows](https://learn.microsoft.com/en-us/windows/win32/winsock/ipproto-ip-socket-options),
+[`SO_BINDTODEVICE` on Linux](https://man7.org/linux/man-pages/man7/socket.7.html),
+and [`IP_BOUND_IF` on macOS](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/netinet/in.h).
+Confirm each option's permissions, route behavior and failure behavior on its
+target OS before considering integration.

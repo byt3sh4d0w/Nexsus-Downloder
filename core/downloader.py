@@ -888,7 +888,7 @@ class Downloader:
                 os.replace(map_tmp, map_path)
 
         save_map(force=True)
-        pending = [(idx, a, b) for idx, a, b in ranges if part_sizes[idx] < (b - a + 1)]
+        pending = [(idx, a + part_sizes[idx], b) for idx, a, b in ranges if part_sizes[idx] < (b - a + 1)]
         self.info.done = min(total, sum(part_sizes.values()))
         self._reset_speed_meter(self.info.done)
 
@@ -964,7 +964,7 @@ class Downloader:
                             part_sizes[idx] = written
                             with state_lock:
                                 self.info.done = min(total, self.info.done + len(data))
-                            sched.on_bytes(ip, len(data))
+                            sched.on_bytes(ip, len(data), range_id=idx)
                             if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
                                 return _PREEMPT
                             self._update_speed(self.info.done)
@@ -1119,7 +1119,7 @@ class Downloader:
                 self._remove_quiet(p)
             part_sizes[idx] = size
             if size < max_len:
-                pending.append((idx, a, b))
+                pending.append((idx, a + size, b))
         self.info.done = min(total, sum(part_sizes.values()))
         self._reset_speed_meter(self.info.done)
         if not pending:
@@ -1177,7 +1177,7 @@ class Downloader:
                                 written += len(data)
                                 with state_lock:
                                     self.info.done = min(total, self.info.done + len(data))
-                                sched.on_bytes(ip, len(data))
+                                sched.on_bytes(ip, len(data), range_id=idx)
                                 # A *suddenly* slow adapter (e.g. 8 MB/s collapsing to 0.5 MB/s)
                                 # must not keep ranges it claimed while its measurement was
                                 # stale. Hand the rest back: the part file already holds what
