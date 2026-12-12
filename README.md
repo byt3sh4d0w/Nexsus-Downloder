@@ -6,9 +6,9 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
+![Version](https://img.shields.io/badge/version-v10.5.0-ff9a3c) ![CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
 
-[Install](#installation) · [Usage](#usage-guide) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
+[Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
 <img src="docs/assets/downloads-active.png" alt="Nexus Downloader main window with two active downloads, one completed download, progress bars, speed and ETA" width="860">
 
@@ -191,12 +191,14 @@ python3.13 -m venv .venv
 .venv/bin/python main.py
 ```
 
-Use `3.12` in the first command if that is the version you installed. After updating an existing checkout, rerun the `pip install -r requirements.txt` step inside its virtual environment to refresh dependencies. Nexus stores settings and history under `~/NexusDownloader`. See [troubleshooting](TROUBLESHOOTING.md) for installation and recovery help.
+Use `3.12` in the first command if that is the version you installed. After updating an existing checkout, rerun the `pip install -r requirements.txt` step inside its virtual environment to refresh dependencies. Source archives for tagged releases are published on the [GitHub Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) page. Nexus stores settings and history under `~/NexusDownloader`. See [troubleshooting](TROUBLESHOOTING.md) for installation and recovery help.
 
 ## Usage guide
 
-1. **Start** with the launcher or the manual command for your platform.
-2. **Add a download:** *Add Download* (Ctrl+N) or drop a link on the window. The dialog suggests the real file name; choose a folder and the number of connections.
+### Quick start
+
+1. **Start** with the launcher or the manual command for your platform (`python main.py` inside the activated `.venv`).
+2. **Add a download:** click *Add Download* (`Ctrl+N`) or drop a link onto the window. The dialog suggests the real file name; choose a folder and the number of connections (e.g., `8` for multi-connection HTTP/HTTPS).
 3. **Start, pause, resume, cancel:** use the row buttons or the **⋯** menu. Downloads start automatically unless you turn that off in Settings.
 4. **Read the table:** *Progress* is completed bytes, *Speed* is Nexus's transfer rate, *ETA* is estimated from the recent rate.
 5. **Networks:** open the page, press *Refresh* (re-scan adapters) or *Test internet* (probe each enabled adapter); the result line under the buttons says what happened. *Disable* / *Enable* decides whether Nexus may use that adapter.
