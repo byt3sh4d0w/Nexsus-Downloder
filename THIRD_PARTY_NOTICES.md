@@ -30,7 +30,7 @@ the dependencies below are **not** relicensed — each keeps its own license and
 
 | Asset | Origin | License |
 |---|---|---|
-| `assets/logo.png`, `assets/logo_source.png`, `assets/logo_64.png`, `assets/nexus.ico` | Provided with the project | Included by project right; do not redistribute separately without permission |
+| `assets/logo.png`, `assets/logo_source.png`, `assets/logo_64.png`, `assets/nexus.ico` | Present in the initial repository import; original source and creator unverified | License and redistribution permission unverified |
 
 ## What this means for distribution
 
