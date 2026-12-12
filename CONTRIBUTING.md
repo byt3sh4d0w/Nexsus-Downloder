@@ -4,7 +4,7 @@ Thanks for helping. This guide assumes you know basic Python and Git.
 
 ## 1. Get the code and run it
 
-Follow the [installation instructions](README.md#installation) for Windows, Linux or macOS. Use Python 3.12 or 3.13, activate the virtual environment, and install the development requirements with `python -m pip install -r requirements-dev.txt`. Keep libtorrent installed for the full regression suite.
+Follow the [installation instructions](README.md#installation) for Windows, Linux or macOS. Use Python 3.12 or 3.13, activate the virtual environment (or create an isolated one with `uv venv --python 3.13`), and install the development requirements with `python -m pip install -r requirements-dev.txt`. Keep libtorrent installed for the full regression suite.
 
 ## 2. Run the checks (before every pull request)
 
@@ -40,7 +40,7 @@ Bigger picture: [ARCHITECTURE.md](ARCHITECTURE.md).
 - Colours come from `gui/theme.py` tokens (`theme.ACCENT`, `theme.TEXT`, `theme.accent_alpha()`), never hard-coded hex in widgets, so Light/Dark/accent keep working.
 - Never touch the user's network settings (routes, VPN, firewall). Never delete files the app did not write.
 - Test results you claim must come from a run you did. Say which OS and Python.
-- Files in `gui/theme.py` and `tests/test_regressions.py` use Windows (CRLF) line endings: keep them.
+- Keep repository line endings consistent with `.git` (`LF` on Linux/macOS; avoid committing accidental `CRLF` conversions when moving checkouts between Windows and Linux).
 
 ## 5. Branches and pull requests
 

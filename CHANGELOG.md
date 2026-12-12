@@ -2,7 +2,9 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [Unreleased] — open-source preparation on top of v10.5
+## [10.5.0] — 2026-12-12 (Stable Release Baseline)
+
+Stabilization, zero-merge positional-write engine, security hardening, cross-platform CI (Windows, Linux, macOS on Python 3.12 & 3.13), and documentation updates on top of v10.5.
 
 ### Added
 - Combiner shows HTTP throughput, torrent throughput and unattributed traffic separately; adapters nobody measures show "—" instead of 0.

@@ -6,9 +6,9 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
+![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
 
-[Install](#installation) · [Usage](#usage-guide) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
+[Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
 <img src="docs/assets/downloads-active.png" alt="Nexus Downloader main window with two active downloads, one completed download, progress bars, speed and ETA" width="860">
 
@@ -39,7 +39,7 @@ Its main strengths, all present in the source:
 - Real file name taken from `Content-Disposition` or the URL; `Content-MD5` verified when the server sends it.
 
 **Multi-connection downloading**
-- For servers that support byte ranges, workers fetch 0.5–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
+- For servers that support byte ranges, workers fetch 384 KiB–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
 - If a server's range answers cannot be trusted, the download falls back to one sequential stream. The engine validates `206` and `Content-Range` and sends `If-Range` when it has a remote validator to avoid mixing file versions.
 
 **Multi-network**
@@ -61,6 +61,16 @@ Its main strengths, all present in the source:
 
 **Appearance and settings**
 - Dark (default), Light and System themes, accent colour, reduced motion; settings are saved in `settings.json`.
+
+### Feature comparison
+
+| Capability | Typical browser downloader | Nexus Downloader v10.5 |
+|---|---|---|
+| Multi-connection byte-range transfer | Single stream | Up to 32 workers, shared range queue, zero-merge positional `.part` writes |
+| Multi-network aggregation | Single OS default route | Optional per-adapter source-IP binding with adaptive scheduler |
+| Crash & corrupt-DB recovery | Often loses state or restarts | `.partmap` atomic resume, SQLite corruption quarantine, startup temp cleanup |
+| BitTorrent & magnet links | Not built in | Integrated `libtorrent` engine with magnet metadata preview & file priorities |
+| Security & link hygiene | Varies by browser | TLS verified, HTTPS→HTTP downgrade refusal, filename & path-traversal guards |
 
 ## Visual product gallery
 
@@ -157,6 +167,23 @@ docs/                assets, diagrams, interactive workflow page
 
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 
+**New users (download the latest version)**
+
+Download a source archive from [GitHub Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) (when available) or clone the repository:
+
+```bash
+git clone https://github.com/byt3sh4d0w/Nexsus-Downloder.git
+cd Nexsus-Downloder
+```
+
+**Existing users (update your local repository)**
+
+```bash
+git pull
+```
+
+Then rerun the `pip install -r requirements.txt` command below inside your existing virtual environment (`.venv`) to refresh dependencies.
+
 **Windows (PowerShell)**
 
 Run `.\run_nexus.bat` if `python --version` reports 3.12 or 3.13, or select the version explicitly with the manual setup.
@@ -169,7 +196,11 @@ py -3.13 -m venv .venv
 
 **Linux and macOS**
 
-Run `PYTHON=python3.13 bash run_nexus.sh` or set up the environment manually. On Debian or Ubuntu, install `libxcb-cursor0` if Qt reports an `xcb` plugin error.
+Run `PYTHON=python3.13 bash run_nexus.sh` or set up the environment manually. Never reuse a Windows virtual environment directory on Linux or macOS; create a fresh Linux/macOS `.venv`.
+
+- **Debian / Ubuntu:** `sudo apt install libxcb-cursor0 libegl1 libgl1 libxkbcommon0 libdbus-1-3` if Qt reports an `xcb` plugin error.
+- **Arch Linux:** `sudo pacman -S xcb-util-cursor libxkbcommon` (or use `QT_QPA_PLATFORM=wayland` on Wayland, `QT_QPA_PLATFORM=offscreen` for headless tests).
+- **Fedora:** `sudo dnf install xcb-util-cursor libxkbcommon`.
 
 ```bash
 python3.13 -m venv .venv
@@ -177,12 +208,14 @@ python3.13 -m venv .venv
 .venv/bin/python main.py
 ```
 
-Use `3.12` in the first command if that is the version you installed. After updating an existing checkout, rerun the `pip install -r requirements.txt` step inside its virtual environment to refresh dependencies. Nexus stores settings and history under `~/NexusDownloader`. See [troubleshooting](TROUBLESHOOTING.md) for installation and recovery help.
+Use `3.12` in the first command if that is the version you installed. After updating an existing checkout, rerun the `pip install -r requirements.txt` step inside its virtual environment to refresh dependencies. Source archives for tagged releases are published on the [GitHub Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) page. Nexus stores settings and history under `~/NexusDownloader`. See [troubleshooting](TROUBLESHOOTING.md) for installation and recovery help.
 
 ## Usage guide
 
-1. **Start** with the launcher or the manual command for your platform.
-2. **Add a download:** *Add Download* (Ctrl+N) or drop a link on the window. The dialog suggests the real file name; choose a folder and the number of connections.
+### Quick start
+
+1. **Start** with the launcher or the manual command for your platform (`python main.py` inside the activated `.venv`).
+2. **Add a download:** click *Add Download* (`Ctrl+N`) or drop a link onto the window. The dialog suggests the real file name; choose a folder and the number of connections (e.g., `8` for multi-connection HTTP/HTTPS).
 3. **Start, pause, resume, cancel:** use the row buttons or the **⋯** menu. Downloads start automatically unless you turn that off in Settings.
 4. **Read the table:** *Progress* is completed bytes, *Speed* is Nexus's transfer rate, *ETA* is estimated from the recent rate.
 5. **Networks:** open the page, press *Refresh* (re-scan adapters) or *Test internet* (probe each enabled adapter); the result line under the buttons says what happened. *Disable* / *Enable* decides whether Nexus may use that adapter.
@@ -229,7 +262,7 @@ All 30 transfers passed SHA-256 verification in the five-trial Windows loopback 
 
 ```text
 Nexus-Downloader/
-├── main.py  run_nexus.bat  requirements.txt  requirements-dev.txt  pyproject.toml
+├── main.py  run_nexus.bat  run_nexus.sh  requirements.txt  requirements-dev.txt  pyproject.toml
 ├── core/  database/  gui/  tests/  assets/
 ├── docs/assets/  docs/diagrams/  docs/visual-workflow/  docs/security-repro/
 └── README.md  SECURITY.md  SECURITY_AUDIT.md  SECURITY_MODEL.md  SECURITY_TEST_RESULTS.md

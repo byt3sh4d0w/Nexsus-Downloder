@@ -44,3 +44,11 @@
 - Passed 10 focused repeats, all 61 torrent tests, and all 274 local tests on each of Windows Python 3.12.10 and 3.13.17. Both full suites included forced-kill and damaged-partmap recovery.
 - The first hosted workflows for `b38cc62` uncovered a persistent Windows repair stall and one macOS timing outlier. An additional local run reproduced an independent responsive-fixture race. The follow-up separates loopback peer entries by endpoint, applies the existing performance limit across three independent pairs and drains the real scan worker before installing layout fixtures. See the [verification report](FINAL_VERIFICATION_REPORT.md) for the per-job evidence.
 - The second hosted round for `fdbe4de` exposed the same port assumption across multiple torrent tests. The shared test seeder now uses an OS-selected loopback port and verifies readiness. Torrent-flow teardown cancels unfinished previews and waits for the shared session to empty.
+
+
+## Linux handover & PR #3 baseline merge (`ff06abb` → `f4dbe4f`)
+
+- Commit `ff06abb` passed all **16 / 16** GitHub Actions checks (both `push` and `pull_request` `lint`/`ruff` and `tests` across `linux`, `windows`, and `macos` on Python `3.12` and `3.13`).
+- PR #3 was merged into `main` at `f4dbe4f` on `2026-12-12T10:05:34Z`.
+- Verified the merged baseline on Arch Linux in an isolated Python `3.13.18` virtual environment (`QT_QPA_PLATFORM=offscreen`): `ruff check .`, `uv pip check`, `compileall`, `tests.test_responsive` (`6 / 6` in `14.866s`), and the 15-module `unittest` suite (`268 / 268` in `405.594s`) — **274 / 274 passing, 0 failures, 0 skips**.
+- Resolved the 89-file Windows-to-Linux CRLF/index-stat mismatch cleanly with zero content changes, and updated `README.md`, `TROUBLESHOOTING.md`, `CONTRIBUTING.md`, `SECURITY.md`, and handover documentation on a dedicated documentation branch (`docs/v10.5-linux-and-community-guides`).
