@@ -16,12 +16,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 - Row "⋯" menu opens after the click event finishes and reports an error instead of failing silently (could not be reproduced on Linux; Windows unverified).
 - Security: an HTTPS link redirected to `http://` no longer sends the plain-HTTP request before being refused (request hook; also covers the file-name probe).
 - Security: the optional Defender scan passes the file path through an environment variable instead of the PowerShell `-Command` text, so a crafted file name cannot run commands.
-- Version string is `10`. Tests: `test_security_fixes` (4).
+- The security regression suite now contains 11 tests.
 - Networks page: Refresh and Test internet show an immediate loading state, an inline result line (success, per-adapter failures, errors), cannot overlap, and always restore their buttons (30 s watchdog).
 - Networks/History tables fit at the 980 px minimum without horizontal scrolling: low-priority columns shrink or hide first, Action buttons stay fully visible.
 - Manual scans requested during an automatic scan are queued (one coalesced re-scan), never dropped; scan exceptions reach the GUI thread.
 - Settings dialog folder button was 2 px under its minimum width.
-- Tests: `test_network_buttons` (10), `test_responsive` (5), `test_layout` (3).
+- Tests: `test_network_buttons` (10), `test_responsive` (6), `test_layout` (4).
 - Hypervisor adapters (VirtualBox Host-Only, VMware, Hyper-V/WSL, Parallels, QEMU) that Windows names like "Ethernet 7" were listed, enabled and probed as "No Internet". They are now recognised by MAC prefix and hidden from the Networks page (`tests/test_adapters.py`). VPN/tunnel adapters with no VM MAC stay listed but off by default.
 - Speed limit was enforced per connection; it is now one limit per download (100 KB/s with 8 connections measured 96 KB/s, was 1281).
 - Theme re-apply stacked a new dialog fader each time (40 applies: 11.1 s → 1.07 s); `test_regressions` ~687 s → ~110 s.
@@ -29,12 +29,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 - Combiner reported only the first job's rate per adapter and ran its 25 FPS timer while hidden or idle.
 - Primary-button hover, selected-row and action-button tints were fixed cyan; file-type icon colours were unreadable in Light.
 - Disk-space check ignored the merge copy; `.parts` cleanup could remove files the app did not write; filename edge cases (bidi controls, `CONIN$`, trailing dots).
-- Restored the original `tests/test_torrent.py` (32 tests) after a truncated copy was found.
+- Restored the original 32 tests in `tests/test_torrent.py` after a truncated copy was found. The module now contains 33 tests.
+- Start requests wait for an in-flight HTTP cancellation to release its resources; stalled reads and response closure are covered by regression tests.
+- Torrent completion waits for a libtorrent disk flush before reporting the files ready. Offline restore and recheck cover session shutdown, missing files and repaired file integrity.
+- Responsive layouts use Qt style metrics, with headless regressions exercised on Windows, Linux and macOS.
 
 ### Changed
 - Primary-button hover gradient is now derived from the accent colour (slightly different from the old fixed blue/cyan on Dark).
 - A same-size destination file without a server `Content-MD5` is re-downloaded instead of trusted.
 - Per-release notes moved from README to `docs/HISTORY.md`.
+- GitHub Actions runs the six OS/Python test combinations and Ruff using Node 24 actions.
+- Existing virtual environments should reinstall from `requirements.txt` to get Certifi 2026.10.19 or later. [Certificate bundle advisory](https://github.com/advisories/GHSA-6q48-6c7w-9gw2)
 
 ## [10.5]
 Adaptive shared-queue multi-network scheduler, per-adapter statistics, Networks page.

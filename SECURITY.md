@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Nexus Downloader is distributed as source. Only the latest code on the default branch (documented as **v10**) is considered for security fixes. There are no published stable releases and no backport branches.
+Nexus Downloader is distributed as source. Security fixes target the latest code on the default branch. There are no published stable releases or backport branches.
 
 ## Reporting a vulnerability
 
@@ -30,7 +30,7 @@ If you discover a secret (API key, token, password) in the repository, its histo
 
 ## Security limitations users should know
 
-- Downloads are verified only by size and, when the server sends one, `Content-MD5`. A successful download is not a safe download.
+- The HTTP engine checks known file size and verifies a digest when the caller supplies a SHA-256 or the server sends `Content-MD5`. A verified digest cannot establish whether the content is safe.
 - Plain `http://` links are unencrypted by nature.
 - Torrents expose your IP address to peers, listen on all interfaces and use libtorrent defaults (DHT, local discovery, UPnP/NAT-PMP); a verified torrent can still contain malware.
 - The Networks page contacts `www.gstatic.com:443` periodically to test each adapter.

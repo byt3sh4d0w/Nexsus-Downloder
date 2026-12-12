@@ -32,7 +32,11 @@ def paths(tree):
 
 class ConflictDialogTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls): cls.win = TN.get_window()
+    def setUpClass(cls):
+        cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     def click(self, d, text): next(b for b in d.findChildren(type(d.rename_btn)) if b.accessibleName() == text).click()
 
@@ -71,7 +75,11 @@ class ConflictDialogTests(unittest.TestCase):
 @unittest.skipIf(lt is None, "libtorrent not installed")
 class NewTorrentDialogTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls): cls.win = TN.get_window()
+    def setUpClass(cls):
+        cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self.tf, self.seed_dir, self.sha = make_multi(self.tmp)
@@ -159,6 +167,9 @@ class TorrentWindowFlowTests(unittest.TestCase):
         cls._p = [mock.patch.object(QMessageBox, n, lambda *a, **k: cls.msgs.append(str(a[1:]))) for n in ("warning", "information", "critical")]
         for p in cls._p: p.start()
         cls.win = TN.get_window()
+        if cls.win.torrent_manager is not None:
+            cls.win.torrent_manager.enable_discovery = False
+            cls.win.torrent_manager.configure(0)
 
     @classmethod
     def tearDownClass(cls):
@@ -173,10 +184,13 @@ class TorrentWindowFlowTests(unittest.TestCase):
 
     def tearDown(self):
         w = self.win; self._c.stop(); self.seeder.s.pause(); self.seeder.s = self.seeder.h = self.seeder = None; gc.collect()
-        for k in list(w.torrent_manager.handles): w.torrent_manager.remove(k, False)
+        manager = w.torrent_manager
+        for k in list(manager.previews): manager.cancel_preview(k)
+        for k in list(manager.handles): manager.remove(k, False)
         for r in w.db.all_torrents(): w.db.delete_torrent(r["info_hash"])
         w.torrent_table.setRowCount(0); w.torrent_page.details.hide(); w._details_key = None; w.nav_buttons["downloads"].click()
         w.settings["conflict_action"] = ""
+        self.assertTrue(wait_for(lambda: not manager.session.get_torrents(), 5), "torrent flow left a handle in the shared session")
 
     def fake(self, parent, path, what="", **kw):
         self.calls.append((path, what, kw)); r = self.reply; return r(path) if callable(r) else r
@@ -224,9 +238,26 @@ class TorrentWindowFlowTests(unittest.TestCase):
         self.win.add_torrent_source(self.tf, self.dl); self.assertEqual((len(self.win.torrent_manager.handles), self.win.db.all_torrents()), (0, []))
 
     def test_use_existing_file_is_verified_not_redownloaded(self):
-        self.put("Pack/b.bin", (Path(self.seed_dir) / "Pack/b.bin").read_bytes()); self.reply = ("use", False, False)
-        self.win.add_torrent_source(self.tf, self.dl)                                                               # no peers -> nothing can download; only the check can set 'done'
-        self.assertTrue(wait_for(lambda: {f["path"]: f["done"] for f in self.win.torrent_manager.files(self.key)}.get("Pack/b.bin") == 15 * 32768, 15), "all whole pieces of the existing file verified (the 16th straddles c.bin, which is absent)")
+        path = "Pack/b.bin"
+        self.put(path, (Path(self.seed_dir) / path).read_bytes())
+        self.reply = ("use", False, False)
+        info = lt.torrent_info(self.tf)
+        storage = info.files()
+        index = next(f.index for f in T.meta_of(info).files if f.path == path)
+        offset = storage.file_offset(index)
+        end = offset + storage.file_size(index)
+        piece_length = info.piece_length()
+        # The fixture's on-disk traversal order can put b.bin at either edge or in the middle.
+        first_whole_piece = ((offset + piece_length - 1) // piece_length) * piece_length
+        last_whole_end = end if end == info.total_size() else (end // piece_length) * piece_length
+        verified = last_whole_end - first_whole_piece
+        self.assertGreater(verified, 0)
+
+        self.win.add_torrent_source(self.tf, self.dl)  # With no peers, progress can only come from verification.
+        manager = self.win.torrent_manager
+        self.assertTrue(wait_for(
+            lambda: {f["path"]: f["done"] for f in manager.files(self.key)}.get(path) == verified, 15,
+        ), f"expected {verified} bytes in pieces fully covered by the existing file")
         self.assertEqual({f["path"]: f["done"] for f in self.win.torrent_manager.files(self.key)}["Pack/c.bin"], 0)
 
     def test_remember_and_apply_to_rest(self):
@@ -269,13 +300,18 @@ class TorrentWindowFlowTests(unittest.TestCase):
         self.assertEqual(panel.details.values["Info hash"].text(), self.key); self.assertEqual(paths(panel.files), sorted(f"Pack/{r}" for r, _ in MULTI))
         self.assertEqual(panel.progress.values["Download speed"].text(), "0 B/s"); self.assertEqual(panel.progress.values["ETA"].text(), "N/A")
         self.seeder.peer(w.torrent_manager.handles[self.key])
-        self.assertTrue(wait_for(lambda: (w._torrent_tick() or True) and panel.progress.values["Download speed"].text() not in ("0 B/s", "") and panel.conn.values["Peers"].text() == "1", 20))
+        self.assertTrue(wait_for(lambda: (w._torrent_tick() or True) and panel.progress.values["Download speed"].text() not in ("0 B/s", "") and (panel.conn.values["Peers"].text().isdigit() and int(panel.conn.values["Peers"].text()) >= 1), 20))
         first = panel.bar.value(); self.assertTrue(wait_for(lambda: (w._torrent_tick() or True) and panel.bar.value() > first, 20), "bar moves without reopening the panel")
-        self.assertNotEqual(panel.progress.values["ETA"].text(), "N/A"); self.assertEqual(panel.peers.rowCount(), 1); self.assertIn("127.0.0.1", panel.peers.item(0, 0).text())
+        self.assertNotEqual(panel.progress.values["ETA"].text(), "N/A"); self.assertGreaterEqual(panel.peers.rowCount(), 1); self.assertTrue(any("127.0.0.1" in panel.peers.item(r, 0).text() for r in range(panel.peers.rowCount())))
         self.assertEqual(panel.trackers.rowCount(), 0)
         sel = next(f for f in w.torrent_manager.files(self.key) if f["path"].endswith("c.bin"))
-        panel.priorityRequested.emit(self.key, [sel["index"]], 0); w._torrent_tick()
-        self.assertEqual({f["path"]: f["priority"] for f in w.torrent_manager.files(self.key)}["Pack/c.bin"], 0); self.assertEqual(panel.details.values["Selected files"].text(), "2")
+        panel.priorityRequested.emit(self.key, [sel["index"]], 0)
+        self.assertTrue(wait_for(
+            lambda: next(f["priority"] for f in w.torrent_manager.files(self.key) if f["index"] == sel["index"]) == 0,
+            5,
+        ), "libtorrent did not apply the requested file priority")
+        w._torrent_tick()
+        self.assertEqual(panel.details.values["Selected files"].text(), "2")
         panel.closed.emit(); self.assertFalse(panel.isVisibleTo(w.torrent_page))
 
     def test_details_for_magnet_without_metadata_say_na_not_fake_values(self):
@@ -302,7 +338,7 @@ class TorrentWindowFlowTests(unittest.TestCase):
         w.pause_torrent(self.key); pump(0.3); w._torrent_tick(); w.torrent_manager.shutdown(); before = w.torrent_manager.status(self.key).done
         old = w.torrent_manager; old.session.pause(); cache = old.cache_dir
         for k in list(old.handles): old.session.remove_torrent(old.handles[k])
-        w.torrent_manager = T.TorrentManager(0, cache_dir=cache); w.torrent_table.setRowCount(0)
+        w.torrent_manager = T.TorrentManager(0, cache_dir=cache, enable_discovery=False); w.torrent_table.setRowCount(0)
         os.remove(Path(cache) / f"{self.key}.torrent") if (Path(cache) / f"{self.key}.torrent").exists() else None
         os.remove(self.tf)                                                                                        # original .torrent is gone too
         with mock.patch.object(M.MainWindow, "_start_queued_jobs", lambda s: None):

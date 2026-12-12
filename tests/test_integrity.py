@@ -20,8 +20,9 @@ def quiet(sim):
     return sim
 
 
-def run(sim, preexisting=None, conns=4, ips=None):
+def run(sim, preexisting=None, conns=4, ips=None, zero_merge=True):
     j, out = make_downloader(D, sim, ips or [IPS[0]], conns)
+    j.zero_merge = zero_merge
     if preexisting is not None:
         Path(out).write_bytes(preexisting)
     j.start(); j.wait(60)
@@ -68,10 +69,23 @@ class DiskSpace(unittest.TestCase):
         sim = quiet(Sim(size=4_000_000))
         try:
             with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 6_000_000)):
-                j, out = run(sim, conns=4)
+                j, out = run(sim, conns=4, zero_merge=False)
             self.assertEqual(j.info.status, "ERROR")
             self.assertIn("disk space", j.info.error.lower())
             self.assertEqual(sim.range_requests, 0, "refused before downloading anything")
+        finally:
+            sim.close()
+
+    def test_zero_merge_only_needs_single_file_size(self):
+        sim = quiet(Sim(size=4_000_000))
+        try:
+            with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 6_000_000)):
+                j, out = run(sim, conns=4, zero_merge=True)
+            self.assertEqual(j.info.status, "COMPLETED")
+            with mock.patch.object(D.shutil, "disk_usage", return_value=Usage(10**9, 0, 3_500_000)):
+                j2, _ = run(sim, conns=4, zero_merge=True)
+            self.assertEqual(j2.info.status, "ERROR")
+            self.assertIn("disk space", j2.info.error.lower())
         finally:
             sim.close()
 
@@ -133,18 +147,28 @@ class CorruptDatabase(unittest.TestCase):
             path = Path(tmp) / "downloads.db"
             path.write_bytes(b"this is not a sqlite database" * 50)
             db = Database(path)
-            rid = db.add("http://x/y", "y", str(Path(tmp) / "y"), network_mode="COMBINED", network_ips="", connections=2)
-            self.assertEqual(db.get(rid)["name"], "y")
-            kept = [p for p in Path(tmp).iterdir() if ".corrupt-" in p.name]
-            self.assertEqual(len(kept), 1, "the damaged file is preserved, not deleted")
-            self.assertTrue(kept[0].read_bytes().startswith(b"this is not"))
+            try:
+                rid = db.add("http://x/y", "y", str(Path(tmp) / "y"), network_mode="COMBINED", network_ips="", connections=2)
+                self.assertEqual(db.get(rid)["name"], "y")
+                kept = [p for p in Path(tmp).iterdir() if ".corrupt-" in p.name]
+                self.assertEqual(len(kept), 1, "the damaged file is preserved, not deleted")
+                self.assertTrue(kept[0].read_bytes().startswith(b"this is not"))
+            finally:
+                db.close()
 
     def test_healthy_db_is_untouched(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "downloads.db"
-            Database(path).add("http://x/y", "y", "p", network_mode="COMBINED", network_ips="", connections=1)
+            db1 = Database(path)
+            try:
+                db1.add("http://x/y", "y", "p", network_mode="COMBINED", network_ips="", connections=1)
+            finally:
+                db1.close()
             again = Database(path)
-            self.assertEqual(len(list(Path(tmp).glob("*.corrupt-*"))), 0)
+            try:
+                self.assertEqual(len(list(Path(tmp).glob("*.corrupt-*"))), 0)
+            finally:
+                again.close()
 
 
 if __name__ == "__main__":

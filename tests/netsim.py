@@ -3,7 +3,7 @@
 An "adapter" is a loopback source address (127.0.0.2 ...): the downloader binds to it and the server identifies it by the
 client address. Speed limits are applied to the TOTAL rate of each adapter (all its connections share one bucket), exactly
 like a real link, plus an optional shared bottleneck for the whole server (a common uplink)."""
-import hashlib, os, random, tempfile, threading, time
+import atexit, shutil, base64, hashlib, os, random, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 IPS = [f"127.0.0.{i}" for i in range(2, 12)]
@@ -17,7 +17,7 @@ class Sim:
         self.cap = cap                                                      # shared bottleneck bytes/s
         self.lock = threading.Lock(); self.nxt = {}; self.served = {}; self.requests = 0; self.range_requests = 0
         self.dead = set()          # source IPs whose connections are dropped
-        self.ignore_range = self.bad_range = self.no_etag = False
+        self.ignore_range = self.bad_range = self.no_etag = self.send_md5 = False
         self.truncate_every = self.flaky_pct = 0
         self.change_after = None   # after N range requests the remote file changes (new bytes, new ETag)
         self.new_blob = None
@@ -56,6 +56,7 @@ class Sim:
                 self.send_response(code); self.send_header("Content-Length", str(b - a + 1)); self.send_header("Accept-Ranges", "bytes")
                 if not sim.no_etag: self.send_header("ETag", etag)
                 self.send_header("Last-Modified", sim.mtime)
+                if sim.send_md5: self.send_header("Content-MD5", base64.b64encode(hashlib.md5(blob).digest()).decode())
                 if code == 206:
                     self.send_header("Content-Range", f"bytes {a + (1 if sim.bad_range else 0)}-{b}/{size}")
                 self.end_headers()
@@ -73,8 +74,11 @@ class Sim:
                 except OSError:
                     pass
 
+        from core.security import authorize_test_loopback
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H); self.srv.daemon_threads = True
-        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}/f"
+        self._port = self.srv.server_address[1]
+        authorize_test_loopback("127.0.0.1", self._port)
+        self.url = f"http://127.0.0.1:{self._port}/f"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def pace(self, ip, n):
@@ -87,13 +91,17 @@ class Sim:
                 t = max(now, self.nxt.get(k, 0.0)); self.nxt[k] = t + n / r; delay = max(delay, t - now)
         if delay > 0: time.sleep(delay)
 
-    def close(self): self.srv.shutdown(); self.srv.server_close()
+    def close(self):
+        from core.security import revoke_test_loopback
+        revoke_test_loopback("127.0.0.1", self._port)
+        self.srv.shutdown(); self.srv.server_close()
     def sha(self): return hashlib.sha256(self.blob).hexdigest()
 
 
 def make_downloader(D, sim, ips, connections=8, **kw):
     """Downloader whose 'local adapters' are the simulated source IPs."""
-    out = os.path.join(tempfile.mkdtemp(), "f.bin")
+    d = tempfile.mkdtemp(); atexit.register(shutil.rmtree, d, True)      # contributors' /tmp must not fill up
+    out = os.path.join(d, "f.bin")
     j = D.Downloader(sim.url, out, connections, network_ips=ips, **kw)
     j._local_ipv4s = lambda: set(IPS) | {"127.0.0.1"}
     return j, out

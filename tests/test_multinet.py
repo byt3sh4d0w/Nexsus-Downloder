@@ -1,11 +1,12 @@
 """Multi-adapter scheduler + HTTP range correctness + reliability, against a real local HTTP server (tests/netsim.py).
 Adapter speeds are caps on each simulated adapter's TOTAL rate. These are loopback simulations: they verify the scheduling and
 HTTP logic, NOT real Wi-Fi/Ethernet hardware (see README, 'Verifying on Windows')."""
-import hashlib, os, sys, tempfile, threading, time, unittest
+import hashlib, os, statistics, sys, tempfile, threading, time, unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import _isolate  # noqa: F401,E402  (keeps tests out of the real ~/NexusDownloader; must stay first)
 from core import downloader as D
 from core import scheduler as S
 from core.network_monitor import NetworkMonitor, is_virtual
@@ -120,10 +121,25 @@ class SchedulerPerformance(Base):
         self.assertEqual(j.info.network_mode, "SINGLE-NETWORK"); self.assertLess(dt, 2.5)
 
     def test_two_equal_adapters_add_up(self):
-        s = self.sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
-        j1, t1, ok1 = run(D, s, [A]); self.done(j1, t1, ok1)
-        j2, t2, ok2 = run(D, s, [A, B]); self.done(j2, t2, ok2)
-        self.assertEqual(j2.info.network_mode, "COMBINED"); self.assertLess(t2, t1 * 0.7, (t1, t2))
+        def timed_transfer(adapters):
+            sim = Sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
+            try:
+                job, elapsed, intact = run(D, sim, adapters)
+                self.done(job, elapsed, intact)
+                self.assertEqual(set(job.network_usage()), set(adapters))
+                return elapsed, job.info.network_mode
+            finally:
+                sim.close()
+
+        trials = []
+        for _ in range(3):
+            single, single_mode = timed_transfer([A])
+            combined, combined_mode = timed_transfer([A, B])
+            self.assertEqual(single_mode, "SINGLE-NETWORK")
+            self.assertEqual(combined_mode, "COMBINED")
+            trials.append((single, combined))
+        # Use the median paired ratio so one slow sample does not decide the result.
+        self.assertLess(statistics.median(combined / single for single, combined in trials), 0.7, trials)
 
     def test_strongly_asymmetric_adapters_never_slower_than_the_fastest(self):
         """The v10.4.1 regression: 8 + 1 MB/s took 12.3 s vs 3.3 s for the fast adapter alone."""
@@ -238,6 +254,27 @@ class HttpCorrectness(Base):
         self.assertEqual(set(s.served), {B}, "server saw bytes only from the selected source address")
 
 
+class SimultaneousJobs(Base):
+    def test_two_jobs_share_two_adapters_and_rates_are_summed_across_jobs(self):
+        import time
+        from core.network_monitor import attribute_rates
+        s = self.sim(16 * MB, rates={A: 4 * MB, B: 4 * MB})
+        j1, _ = make_downloader(D, s, [A, B]); j2, _ = make_downloader(D, s, [A, B])
+        j1.start(); j2.start()
+        seen = {}
+        t0 = time.time()
+        while time.time() - t0 < 60 and (j1.info.status == "DOWNLOADING" or j2.info.status == "DOWNLOADING" or j1.info.status == "QUEUED"):
+            if j1.info.status == j2.info.status == "DOWNLOADING":
+                per_ip, _ = attribute_rates([j1.adapter_report(), j2.adapter_report()], j1.info.speed + j2.info.speed)
+                for ip, r in per_ip.items():
+                    seen[ip] = max(seen.get(ip, 0.0), r)
+            time.sleep(0.1)
+        j1.wait(60); j2.wait(60)
+        self.assertEqual((j1.info.status, j2.info.status), ("COMPLETED", "COMPLETED"))
+        for ip in (A, B):
+            self.assertGreater(seen.get(ip, 0), 0, f"adapter {ip} measured while both jobs ran")
+
+
 class Reliability(Base):
     def test_pause_resume(self):
         s = self.sim(16 * MB, rates={A: 3 * MB, B: 3 * MB}); j, out = make_downloader(D, s, [A, B]); j.start(); time.sleep(1.0)
@@ -257,10 +294,14 @@ class Reliability(Base):
     def test_disk_write_failure_is_reported_not_retried_forever(self):
         s = self.sim(6 * MB); j, out = make_downloader(D, s, [A, B], max_retries=3)
         real = open
+        real_os_open = D.os.open
         def bad(path, mode="r", *a, **k):
-            if str(path).endswith(".part") and "a" in mode: raise OSError(28, "No space left on device")
+            if str(path).endswith(".part") and ("a" in mode or "r+" in mode): raise OSError(28, "No space left on device")
             return real(path, mode, *a, **k)
-        with mock.patch.object(D, "open", bad, create=True):
+        def bad_os_open(path, flags, *a, **k):
+            if str(path).endswith(".part") and (flags & (os.O_WRONLY | os.O_RDWR)): raise OSError(28, "No space left on device")
+            return real_os_open(path, flags, *a, **k)
+        with mock.patch.object(D, "open", bad, create=True), mock.patch.object(D.os, "open", bad_os_open):
             t = time.perf_counter(); j.start(); j.wait(30)
         self.assertEqual(j.info.status, "ERROR"); self.assertIn("disk", j.info.error.lower()); self.assertLess(time.perf_counter() - t, 10)
         self.assertFalse(os.path.exists(out), "no false completion")

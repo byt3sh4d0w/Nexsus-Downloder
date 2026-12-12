@@ -47,11 +47,16 @@ class PageLayouts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.win = TN.get_window(); cls.win.show(); cls.win.net_timer.stop()
-        # opening the Networks page triggers a real background scan that can land after the fixture rows and mark them DISCONNECTED
-        end = time.time() + 5
-        while cls.win._net_running and time.time() < end: TN.pump(0.05)
-        TN.pump(0.5)                                      # deliver any finished scan's queued result before the fixtures go in
-        cls._no_scan = mock.patch.object(cls.win, "_run_network_scan", lambda *a, **k: None); cls._no_scan.start()
+        cls.addClassCleanup(cls.win.net_timer.start)
+        # Block new scans and deliver the existing worker's queued result before applying fixtures.
+        no_scan = mock.patch.object(cls.win, "refresh_networks")
+        no_scan.start(); cls.addClassCleanup(no_scan.stop)
+        scan = cls.win._last_scan_thread
+        if scan is not None:
+            scan.join(timeout=15)
+            if scan.is_alive():
+                raise RuntimeError("Network scan did not stop before the layout fixture was applied")
+        TN.APP.processEvents()
         cls.infos = [NetworkInfo("Ethernet 2", "Ethernet 2", "192.168.1.20", 1000, "ONLINE", 14, 0, True, "ACTIVE"),
                      NetworkInfo("Wi-Fi", "Wi-Fi", "192.168.1.21", 300, "ONLINE", 22, 0, True, "ACTIVE"),
                      NetworkInfo("Ethernet 3", "Ethernet 3", "192.168.42.129", 480, "NO INTERNET", None, 0, False, "NO INTERNET")]
@@ -59,8 +64,7 @@ class PageLayouts(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls._no_scan.stop(); cls.win._net_running = False; cls.win._net_next = None     # the stubbed scan never cleared the flag
-        M.apply_theme(QApplication.instance(), {"theme": "dark"}); cls.win.net_timer.start(); cls.win.nav_buttons["downloads"].click()
+        M.apply_theme(QApplication.instance(), {"theme": "dark"}); cls.win.nav_buttons["downloads"].click()
 
     def sweep(self, theme_name):
         w = self.win; M.apply_theme(QApplication.instance(), {"theme": theme_name}); TN.pump(0.2)
@@ -86,17 +90,40 @@ class PageLayouts(unittest.TestCase):
     def test_networks_page_keeps_key_columns_and_all_action_buttons_at_980(self):
         w = self.win; w.nav_buttons["networks"].click(); w.resize(980, 640); w._set_network_status(""); w._apply_network_update(self.infos, True); TN.pump(0.3)
         t = w.net_table; self.assertEqual(t.horizontalScrollBar().maximum(), 0)
+        self.assertEqual(t.rowCount(), len(self.infos))
         for col in (0, 1, 3, 7, 8, 6): self.assertFalse(t.isColumnHidden(col), f"column {col} stays visible (Used is shrunk, not removed)")
         self.assertLess(t.columnWidth(6), 140, "the low-priority Used column is the one that gives way")
         for r in range(t.rowCount()):
-            b = t.cellWidget(r, 8).findChild(QAbstractButton)
+            action_cell = t.cellWidget(r, 8)
+            self.assertIsNotNone(action_cell, f"missing action cell for {t.item(r, 0).text()}")
+            b = action_cell.findChild(QAbstractButton)
+            self.assertIsNotNone(b)
             self.assertGreaterEqual(b.width(), b.sizeHint().width()); self.assertTrue(t.viewport().rect().contains(QRect(b.mapTo(t.viewport(), QPoint(0, 0)), b.size())))
 
     def test_header_buttons_use_short_labels_only_when_the_row_would_not_fit(self):
-        w = self.win; w.nav_buttons["networks"].click()
-        w.resize(1920, 1080); TN.pump(0.2); self.assertEqual(w.net_buttons[2].text(), "Enable all online")
-        w.resize(980, 640); TN.pump(0.2); self.assertEqual(w.net_buttons[2].text(), "Enable all"); self.assertEqual(w.net_buttons[2].toolTip(), "Enable all online")
-        self.assertEqual(w.net_buttons[2].accessibleName(), "Enable all online")
+        w = self.win
+        w.nav_buttons["networks"].click()
+        w.resize(1920, 1080)
+        TN.pump(0.2)
+        enable, disable = w.net_buttons[2:]
+        self.assertEqual(enable.text(), "Enable all online")
+        self.assertEqual(disable.text(), "Disable all online")
+
+        # Fonts and style padding differ across runners. Measure the full labels
+        # so both cases straddle the same fit threshold on every platform.
+        margins = w.net_page.layout().contentsMargins()
+        full_width = sum(widget.sizeHint().width() for widget in (w.net_title, *w.net_buttons))
+        full_width += margins.left() + margins.right() + 4 * w.net_head.spacing()
+        with mock.patch.object(w.net_page, "width", return_value=full_width - 1):
+            w._fit_network_header()
+            self.assertEqual(enable.text(), "Enable all")
+            self.assertEqual(disable.text(), "Disable all")
+        with mock.patch.object(w.net_page, "width", return_value=full_width):
+            w._fit_network_header()
+            self.assertEqual(enable.text(), "Enable all online")
+            self.assertEqual(disable.text(), "Disable all online")
+        self.assertEqual(enable.toolTip(), "Enable all online")
+        self.assertEqual(enable.accessibleName(), "Enable all online")
 
 
 class Dialogs(unittest.TestCase):
@@ -129,6 +156,18 @@ class Dialogs(unittest.TestCase):
             rows = [{"id": 1, "name": "a.bin", "path": os.path.join(tempfile.gettempdir(), "a.bin"), "status": "COMPLETED", "size": 10, "downloaded": 10}]
             self.check(DeleteDownloadsDialog(rows, self.win), f"delete/{theme_name}")
         M.apply_theme(QApplication.instance(), {"theme": "dark"})
+
+    def test_settings_folder_button_follows_the_icon_size_hint(self):
+        from gui.settings_dialog import SettingsDialog
+        from PySide6.QtCore import QSize
+        dlg = SettingsDialog(dict(self.win.settings), self.win)
+        browse = next(button for button in dlg.dl_dir.findChildren(QAbstractButton)
+                      if button.accessibleName() == "Choose folder")
+        browse.setIconSize(QSize(44, 44))
+        self.addCleanup(dlg.close)
+        dlg.show()
+        TN.pump(0.2)
+        self.assertGreaterEqual(browse.width(), browse.minimumSizeHint().width())
 
 
 if __name__ == "__main__":

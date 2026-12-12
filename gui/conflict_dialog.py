@@ -8,7 +8,7 @@ class ConflictDialog(QDialog):
 
     def __init__(self, parent, path, what="", *, allow_overwrite=True, overwrite_hint="", allow_use=False, rest=0, countdown=60):
         super().__init__(parent)
-        self.setWindowTitle("File exists already"); self.setModal(True); self.setMinimumWidth(560)
+        self.setWindowTitle("File exists already"); self.setModal(True); self.setMinimumSize(560, 220)
         self.choice, self.remember, self.apply_rest, self._path = "abort", False, False, str(path)
         v = QVBoxLayout(self); v.setContentsMargins(22, 20, 22, 18); v.setSpacing(10)
         head = QLabel("Warning: file exists already"); head.setObjectName("dialogTitle"); v.addWidget(head)

@@ -1,15 +1,20 @@
 # Troubleshooting
 
 ## Install
-- **`pip install libtorrent` fails** (e.g. Python 3.14): use Python 3.12/3.13. Or install the rest (`pip install PySide6 httpx psutil`); the app starts and the Torrents tab explains torrents are unavailable.
+- **`pip install libtorrent` fails**: use Python 3.12 or 3.13 and check that a wheel is available for your OS and architecture. For HTTP-only use, install the other packages into the same virtual environment with `python -m pip install PySide6 'httpx>=0.25,<1.0' 'httpcore>=1.0,<2.0' 'certifi>=2026.10.19' 'psutil>=5.9'`.
 - **Qt: "could not load the Qt platform plugin xcb"** (Linux): install `libxcb-cursor0` and the usual xcb libraries. For headless runs set `QT_QPA_PLATFORM=offscreen`.
-- **`run_nexus.bat` says Python not found**: install Python 3.10+ and tick "Add python.exe to PATH".
+- **`run_nexus.bat` says Python not found**: install Python 3.12 or 3.13, enable the PATH option in the installer, then open a new terminal. See the [manual setup](README.md#installation) for platform-specific commands.
+- **An existing launch environment has old dependencies**: rerun its `python -m pip install -r requirements.txt` command using the interpreter in `.venv`.
 
 ## Downloads
-- **Same-size file gets downloaded again**: by design when the server sends no `Content-MD5`, the app cannot prove the existing file is the same.
-- **"Not enough free disk space"**: multi-connection downloads need room for the parts *and* the merged file (about 2× the size).
+- **Same-size file gets downloaded again**: reusing an existing file requires a matching digest. A matching size alone does not establish integrity.
+- **"Not enough free disk space"**: new multi-connection downloads use one staging file. A resumed legacy download with a `.parts` directory can require space for both those parts and the merged file. Keep the existing staging files if you want to resume.
 - **"Invalid or unreachable link" / redirect refused**: an HTTPS link redirecting to plain HTTP is refused on purpose.
 - **Speed limit looks low**: the limit is shared by all connections of one download (and is per download, not global).
+
+## Torrents
+- **A torrent finds no peers**: confirm the torrent has active seeders. Magnet metadata also needs a reachable peer. Include the state and peer count in a bug report and remove any tracker credentials or private magnet links from the log.
+- **Existing torrent files are incomplete**: use Force Recheck to verify the pieces and Resume to fetch the missing pieces from peers.
 
 ## Network
 - **Combined speed is no faster**: both adapters must be independent paths. Behind one router/uplink there is nothing to add. On Windows a source IP may still leave through the default route.

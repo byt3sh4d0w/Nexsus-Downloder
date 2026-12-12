@@ -1,6 +1,6 @@
 import os, threading, time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 try:
     import libtorrent as lt
@@ -61,11 +61,83 @@ def _is_pad(fs, i):
 def meta_of(ti):
     """File list of a torrent_info. Hybrid torrents contain `.pad` filler files: they are hidden from users."""
     fs = ti.files()
-    files = [TorrentFile(i, fs.file_path(i), fs.file_size(i)) for i in range(fs.num_files()) if not _is_pad(fs, i)]
+    files = [TorrentFile(i, fs.file_path(i).replace("\\", "/"), fs.file_size(i)) for i in range(fs.num_files()) if not _is_pad(fs, i)]
     try: created = int(ti.creation_date() or 0)
     except Exception: created = 0
     return TorrentMeta(ti.name(), sum(f.size for f in files), ti.piece_length(), ti.num_pieces(), files, str(ti.info_hash()),
                        [t.url for t in ti.trackers()], ti.comment() or "", ti.creator() or "", created, bool(ti.priv()), fs.num_files())
+
+
+_RESERVED_WIN_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+
+def _is_reparse(path: Path) -> bool:
+    try:
+        if path.is_symlink():
+            return True
+        isj = getattr(os.path, "isjunction", None)
+        if isj and isj(path):
+            return True
+        st = os.lstat(path)
+        return bool(getattr(st, "st_file_attributes", 0) & 0x0400)
+    except OSError:
+        return False
+
+
+def validate_torrent_rel_path(rel_path: str) -> str:
+    """Validate and normalize a torrent-relative file path (blocking traversal, ADS, UNC, drives, reserved names)."""
+    raw = str(rel_path or "")
+    if not raw or "\x00" in raw or any(ord(c) < 32 for c in raw):
+        raise ValueError("Unsafe torrent path: empty or control characters.")
+    if raw.startswith(("/", "\\")) or re_drive(raw):
+        raise ValueError(f"Unsafe torrent path: absolute or drive path ({raw}).")
+    if ":" in raw:
+        raise ValueError(f"Unsafe torrent path: colon/ADS not allowed ({raw}).")
+    norm = raw.replace("\\", "/")
+    parts = [p for p in norm.split("/") if p != ""]
+    if not parts:
+        raise ValueError("Unsafe torrent path: empty.")
+    for seg in parts:
+        if seg in (".", ".."):
+            raise ValueError(f"Unsafe torrent path traversal segment: {raw}")
+        stem = seg.split(".", 1)[0].rstrip().upper()
+        if stem in _RESERVED_WIN_NAMES:
+            raise ValueError(f"Unsafe torrent path: reserved device name ({seg}).")
+    return str(PurePosixPath(*parts))
+
+
+def re_drive(raw: str) -> bool:
+    return len(raw) >= 2 and raw[0].isalpha() and raw[1] == ":"
+
+
+def validate_torrent_paths(save_path, rel_paths, renames=None) -> dict[int, str]:
+    """Validate save_path containment (no symlink/junction escapes) and all torrent/rename paths."""
+    base = Path(save_path).expanduser()
+    cur = Path(os.path.abspath(str(base)))
+    for parent in [*reversed(cur.parents), cur]:
+        if parent.exists() and _is_reparse(parent):
+            raise ValueError(f"Unsafe torrent save path: symlink/junction in {parent}")
+    resolved_base = cur.resolve()
+
+    clean_renames: dict[int, str] = {}
+    for idx, rp in (renames or {}).items():
+        clean_renames[int(idx)] = validate_torrent_rel_path(rp)
+
+    for rp in list(rel_paths or []) + list(clean_renames.values()):
+        norm = validate_torrent_rel_path(rp)
+        target = (resolved_base / norm)
+        if not target.resolve().is_relative_to(resolved_base):
+            raise ValueError(f"Unsafe torrent path escapes save folder: {norm}")
+        check = cur
+        for part in norm.split("/")[:-1]:
+            check = check / part
+            if check.exists() and _is_reparse(check):
+                raise ValueError(f"Unsafe torrent path crosses symlink/junction: {check}")
+    return clean_renames
 
 
 def _key_of(hashes):
@@ -75,24 +147,43 @@ def _key_of(hashes):
 
 class TorrentManager:
     """libtorrent-backed manager used by the Nexus Torrent tab."""
-    def __init__(self, listen_port=6881, down_kbps=0, up_kbps=0, cache_dir=None):
+    def __init__(self, listen_port=6881, down_kbps=0, up_kbps=0, cache_dir=None, enable_discovery=True):
         if lt is None:
             raise RuntimeError(f"libtorrent could not be loaded ({_LT_ERROR}). Run: python -m pip install libtorrent")
+        self.enable_discovery = bool(enable_discovery)
         self.session = lt.session()
         self.configure(listen_port, down_kbps, up_kbps)
         self.handles = {}
         self.previews = {}             # metadata-only magnet handles while the Add dialog is open (never listed, never download)
         self.meta = {}
+        self._blocked_errors = {}
         self.lock = threading.RLock()
         self._pending_resume = set()
         self.cache_dir = Path(cache_dir) if cache_dir else Path.home() / "NexusDownloader" / "torrents"
 
+    def blocked_error(self, key) -> str:
+        return self._blocked_errors.get(str(key), "")
+
     def configure(self, port, down_kbps=0, up_kbps=0):
         """Apply listen port and rate limits (0 = unlimited) to the live session."""
         try:
-            self.session.apply_settings({
-                "listen_interfaces": f"0.0.0.0:{int(port)},[::]:{int(port)}",
-                "download_rate_limit": int(down_kbps) * 1024, "upload_rate_limit": int(up_kbps) * 1024})
+            cfg = {
+                "listen_interfaces": (
+                    f"0.0.0.0:{int(port)},[::]:{int(port)}" if self.enable_discovery else f"127.0.0.1:{int(port)}"
+                ),
+                "download_rate_limit": int(down_kbps) * 1024,
+                "upload_rate_limit": int(up_kbps) * 1024,
+                "min_reconnect_time": 2,
+                "use_write_cache": False,
+                "mmap_file_size_cutoff": 100000,
+                # Explicit flush_cache() alerts bypass the mask. Automatic
+                # releases also use cache_flushed_alert, even for a magnet with
+                # no payload selected yet, so exclude that subscription.
+                "alert_mask": int(self.session.get_settings().get("alert_mask", 1)) & ~int(lt.alert.category_t.storage_notification),
+            }
+            if not self.enable_discovery:
+                cfg.update({"enable_dht": False, "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})
+            self.session.apply_settings(cfg)
         except Exception:
             pass
 
@@ -188,41 +279,145 @@ class TorrentManager:
                 pass                                       # unreadable -> fall back to the source; libtorrent re-checks the files
         elif rf.exists():
             rf.unlink()                                    # a brand-new add must not inherit stale state
+        ti_paths = [f.path for f in meta_of(params.ti).files] if params.ti is not None else []
+        raw_renames = dict(params.renamed_files or {}) if restore else renames
+        clean_renames = validate_torrent_paths(save_path, ti_paths, raw_renames)
         Path(save_path).mkdir(parents=True, exist_ok=True)
         params.save_path = save_path
         if params.ti is not None and not restore:
             if priorities: params.file_priorities = list(priorities)
-            if renames: params.renamed_files = dict(renames)
+            if clean_renames: params.renamed_files = dict(clean_renames)
+        elif restore and clean_renames:
+            params.renamed_files = dict(clean_renames)
+        awaiting_metadata = bool(magnet and params.ti is None)
+        if awaiting_metadata:
+            # Never allocate or write payload bytes until peer metadata arrives and is validated.
+            params.flags |= lt.torrent_flags.default_dont_download
         # Not auto-managed: libtorrent's queue would otherwise override the user's pause/resume.
         # Default add-flags include `paused` (the queue normally un-pauses), so set it explicitly both ways.
         params.flags &= ~lt.torrent_flags.auto_managed
         if paused: params.flags |= lt.torrent_flags.paused
         else: params.flags &= ~lt.torrent_flags.paused
+        self._blocked_errors.pop(key, None)
         handle = self.session.add_torrent(params)
-        return self._register(str(handle.info_hash()), handle, source, save_path, dict(params.renamed_files or {}))
+        return self._register(
+            str(handle.info_hash()), handle, source, save_path,
+            dict(params.renamed_files or {}) or clean_renames,
+            awaiting_metadata=awaiting_metadata,
+            desired_paused=paused,
+            desired_priorities=priorities,
+            desired_renames=clean_renames,
+        )
 
     def _adopt(self, key, save_path, paused, priorities, renames, source):
-        h = self.previews.pop(key, None)
+        h = self.previews.get(key)
         if not (h and h.is_valid()):
+            self.previews.pop(key, None)
             raise ValueError("The metadata download was cancelled; add the torrent again.")
         with self.lock:
             if key in self.handles:
                 raise ValueError("This torrent is already added.")
+        ti_paths = [f.path for f in meta_of(h.torrent_file()).files] if h.status().has_metadata else []
+        clean_renames = validate_torrent_paths(save_path, ti_paths, renames)
+        self.previews.pop(key, None)
         Path(save_path).mkdir(parents=True, exist_ok=True)
-        if Path(h.status().save_path) != Path(save_path): h.move_storage(save_path)
-        if priorities: h.prioritize_files(list(priorities))
-        for i, p in (renames or {}).items(): h.rename_file(int(i), p)
-        if paused: h.pause()
-        else: h.force_reannounce()                         # the metadata-only phase made us a "seed"; peers dropped us
-        return self._register(key, h, source, save_path, {int(i): p for i, p in (renames or {}).items()})
+        awaiting_metadata = not h.status().has_metadata
+        if not awaiting_metadata:
+            # Replace the metadata-only (`default_dont_download`) preview handle with a clean
+            # torrent handle carrying `ti`, `save_path`, `priorities`, and `renames` so libtorrent
+            # never gets stuck in `finished` state or races `move_storage` with `prioritize_files`.
+            ti = h.torrent_file()
+            try:
+                self.session.remove_torrent(h)
+                deadline = time.monotonic() + 2.0
+                while h.is_valid() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+            except Exception:
+                pass
+            params = lt.add_torrent_params()
+            params.ti = ti
+            params.save_path = save_path
+            if priorities:
+                params.file_priorities = list(priorities)
+            if clean_renames:
+                params.renamed_files = dict(clean_renames)
+            params.flags &= ~lt.torrent_flags.auto_managed
+            if paused:
+                params.flags |= lt.torrent_flags.paused
+            else:
+                params.flags &= ~lt.torrent_flags.paused
+            h = self.session.add_torrent(params)
+        else:
+            if Path(h.status().save_path) != Path(save_path):
+                h.move_storage(save_path)
+            if paused:
+                h.pause()
+            else:
+                h.force_reannounce()
+        return self._register(
+            key, h, source, save_path, clean_renames,
+            awaiting_metadata=awaiting_metadata,
+            desired_paused=paused,
+            desired_priorities=priorities,
+            desired_renames=clean_renames,
+        )
 
-    def _register(self, key, handle, source, save_path, renames=None):
+    def _register(self, key, handle, source, save_path, renames=None, *,
+                  awaiting_metadata=False, desired_paused=False,
+                  desired_priorities=None, desired_renames=None):
         with self.lock:
             if key in self.handles:
                 raise ValueError("This torrent is already added.")
             self.handles[key] = handle
-            self.meta[key] = {"source": source, "save_path": save_path, "started": time.time(), "renames": renames or {}}   # libtorrent does not expose renamed paths on torrent_info
+            self.meta[key] = {
+                "source": source,
+                "save_path": save_path,
+                "started": time.time(),
+                "renames": renames or {},   # libtorrent does not expose renamed paths on torrent_info
+                "awaiting_metadata": awaiting_metadata,
+                "desired_paused": bool(desired_paused),
+                "desired_priorities": list(desired_priorities) if desired_priorities else None,
+                "desired_renames": dict(desired_renames or {}),
+            }
         return key, handle
+
+    def _finalize_magnet_metadata(self, key, h):
+        m = self.meta.get(key)
+        if not m or not m.get("awaiting_metadata"):
+            return
+        if not (h and h.is_valid() and h.status().has_metadata):
+            return
+        meta = meta_of(h.torrent_file())
+        save_path = m["save_path"]
+        renames = m.get("desired_renames") or {}
+        try:
+            clean_renames = validate_torrent_paths(save_path, [f.path for f in meta.files], renames)
+        except ValueError as exc:
+            self._blocked_errors[key] = str(exc)
+            try:
+                h.pause()
+                self.session.remove_torrent(h)
+            except Exception:
+                pass
+            with self.lock:
+                self.handles.pop(key, None)
+                self.meta.pop(key, None)
+            return
+        m["awaiting_metadata"] = False
+        target_prios = list(m.get("desired_priorities") or ([4] * meta.num_files_raw))
+        m["awaiting_priorities"] = any(int(p) > 0 for p in target_prios)
+        try:
+            h.unset_flags(lt.torrent_flags.default_dont_download)
+        except Exception:
+            pass
+        for idx, rp in clean_renames.items():
+            h.rename_file(int(idx), rp)
+        m["renames"] = dict(clean_renames)
+        h.prioritize_files(target_prios)
+        if m.get("desired_paused"):
+            h.pause()
+        else:
+            h.resume()
 
     # ---- control ---------------------------------------------------------------------------------
     def is_paused(self, key):
@@ -236,11 +431,19 @@ class TorrentManager:
 
     def resume(self, key):
         h = self.handles.get(key)
+        if key in self.meta:
+            self.meta[key]["flushed"] = False
+            self.meta[key]["flush_requested"] = False
+            self.meta[key].pop("flush_error", None)
         if h and h.is_valid(): h.resume()
 
     def recheck(self, key):
         """Re-verify every piece on disk against the torrent's hashes (never trusts file size alone)."""
         h = self.handles.get(key)
+        if key in self.meta:
+            self.meta[key]["flushed"] = False
+            self.meta[key]["flush_requested"] = False
+            self.meta[key].pop("flush_error", None)
         if h and h.is_valid(): h.force_recheck()
 
     def set_file_priority(self, key, indices, priority):
@@ -307,6 +510,15 @@ class TorrentManager:
                     pass
             elif isinstance(a, lt.save_resume_data_failed_alert):
                 self._pending_resume.clear()
+            elif isinstance(a, lt.cache_flushed_alert):
+                for key, handle in self.handles.items():
+                    entry = self.meta[key]
+                    if entry.get("flush_requested") and not entry.get("flushed") and a.handle == handle:
+                        entry["flushed"] = True
+                        break
+        for key, h in list(self.handles.items()):
+            if (self.meta.get(key) or {}).get("awaiting_metadata"):
+                self._finalize_magnet_metadata(key, h)
 
     def shutdown(self, timeout=5.0):
         """Flush resume data for every torrent (interrupted-shutdown safe: files are replaced atomically)."""
@@ -318,7 +530,7 @@ class TorrentManager:
         self.poll()
 
     # ---- status ----------------------------------------------------------------------------------
-    def _info(self, h, s):
+    def _info(self, h, s, meta_entry=None):
         state_map = {
             lt.torrent_status.checking_files: "CHECKING",
             lt.torrent_status.downloading_metadata: "METADATA",
@@ -331,9 +543,20 @@ class TorrentManager:
         state = state_map.get(s.state, "DOWNLOADING")
         err = s.errc.message() if s.errc.value() else ""
         paused = bool(s.flags & lt.torrent_flags.paused)
-        if err: state = "ERROR"
-        elif paused: state = "COMPLETED" if s.is_finished and s.has_metadata else "PAUSED"
         total = int(s.total_wanted or 0); done = int(s.total_wanted_done or 0)
+        if meta_entry:
+            err = err or meta_entry.get("flush_error", "")
+            if meta_entry.get("awaiting_metadata"):
+                state = "METADATA"
+            elif meta_entry.get("awaiting_priorities"):
+                if total > 0 or s.state == lt.torrent_status.downloading:
+                    meta_entry["awaiting_priorities"] = False
+                elif state == "SEEDING":
+                    state = "DOWNLOADING"
+            if state == "SEEDING" and not meta_entry.get("flushed"):
+                state = "DOWNLOADING"
+        if err: state = "ERROR"
+        elif paused: state = "COMPLETED" if state == "SEEDING" and s.is_finished and s.has_metadata else "PAUSED"
         # payload rates; a paused torrent moves nothing (libtorrent's averages decay slowly)
         rate = 0.0 if paused else float(s.download_payload_rate or 0)
         eta = int((total - done) / rate) if state == "DOWNLOADING" and rate > 0 and total > done else -1
@@ -344,9 +567,27 @@ class TorrentManager:
 
     def status(self, key):
         h = self.handles.get(key)
+        if h and h.is_valid() and (self.meta.get(key) or {}).get("awaiting_metadata"):
+            self._finalize_magnet_metadata(key, h)
+            h = self.handles.get(key)
         if not h or not h.is_valid():
-            return TorrentInfo(state="ERROR", error="Torrent handle is no longer valid")
-        return self._info(h, h.status())
+            blocked = self._blocked_errors.get(key)
+            return TorrentInfo(state="ERROR", error=blocked or "Torrent handle is no longer valid")
+        st = h.status()
+        meta_entry = self.meta.get(key)
+        if (st.is_seeding or st.is_finished) and meta_entry is not None and not (
+            meta_entry.get("flushed") or meta_entry.get("flush_error") or meta_entry.get("awaiting_metadata")
+            or (meta_entry.get("awaiting_priorities") and not st.total_wanted)
+        ):
+            if not meta_entry.get("flush_requested"):
+                try:
+                    h.flush_cache()
+                    meta_entry["flush_requested"] = True
+                except RuntimeError as exc:
+                    meta_entry["flush_error"] = f"Could not flush torrent files: {exc}"
+            self.poll()
+            st = h.status()
+        return self._info(h, st, meta_entry)
 
     def all_status(self):
         with self.lock:
@@ -360,7 +601,7 @@ class TorrentManager:
         if not (h and h.is_valid() and h.status().has_metadata): return []
         ti = h.torrent_file(); prog = h.file_progress(); prios = h.get_file_priorities()
         ren = (self.meta.get(key) or {}).get("renames", {})
-        return [{"index": f.index, "path": ren.get(f.index, f.path), "size": f.size, "done": int(prog[f.index]), "priority": int(prios[f.index])}
+        return [{"index": f.index, "path": str(ren.get(f.index, f.path)).replace("\\", "/"), "size": f.size, "done": int(prog[f.index]), "priority": int(prios[f.index])}
                 for f in meta_of(ti).files]
 
     def details(self, key):

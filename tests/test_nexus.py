@@ -6,9 +6,8 @@ import hashlib, os, socket, sys, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-HOME = tempfile.mkdtemp(prefix="nexus_home_")
-os.environ["HOME"] = HOME
-os.environ["USERPROFILE"] = HOME
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _isolate import HOME                       # noqa: E402  (must run before anything imports database/gui)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -85,12 +84,21 @@ class H(BaseHTTPRequestHandler):
 
 
 class Srv:
+    def __init__(self, handler=H):
+        self.handler = handler
+
     def __enter__(self):
-        self.s = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        from core.security import authorize_test_loopback
+        self.s = ThreadingHTTPServer(("127.0.0.1", 0), self.handler)
         threading.Thread(target=self.s.serve_forever, daemon=True).start()
         self.port = self.s.server_address[1]
+        authorize_test_loopback("127.0.0.1", self.port)
         return self
-    def __exit__(self, *a): self.s.shutdown()
+    def __exit__(self, *a):
+        from core.security import revoke_test_loopback
+        revoke_test_loopback("127.0.0.1", self.port)
+        self.s.shutdown()
+        self.s.server_close()
     def url(self, p="/f"): return f"http://127.0.0.1:{self.port}{p}"
 
 
@@ -118,13 +126,13 @@ class DownloaderTests(unittest.TestCase):
 
     def test06_multi_resume_same_layout(self):
         reset(throttle=0.05)
-        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        j = Downloader(self.srv.url(), self.path, connections=3, zero_merge=False); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
         self.assertFalse(j.is_alive())
         parts = os.path.join(self.path + ".parts")
         before = {f: os.path.getsize(os.path.join(parts, f)) for f in os.listdir(parts) if f.endswith(".part")}
         self.assertTrue(sum(before.values()) > 0)
         reset()
-        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        j2 = Downloader(self.srv.url(), self.path, connections=3, zero_merge=False)
         j2.start(); time.sleep(0.01)
         # parts must have been KEPT (not wiped) when the layout is unchanged
         self.assertEqual(run_job(j2), "COMPLETED")
@@ -134,17 +142,95 @@ class DownloaderTests(unittest.TestCase):
         # resumed requests must continue AFTER the bytes already on disk
         self.assertTrue(any(int(r[6:].split("-")[0]) > 0 for r in MODE["log"] if r))
 
+    def test06b_zeromerge_resume_same_layout(self):
+        import json
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        self.assertFalse(j.is_alive())
+        self.assertTrue(os.path.isfile(self.path + ".part"))
+        self.assertTrue(os.path.isfile(self.path + ".partmap"))
+        with open(self.path + ".partmap", "r", encoding="utf-8") as mf:
+            meta = json.load(mf)
+        self.assertGreater(sum(meta["progress"]), 0)
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+        self.assertFalse(os.path.exists(self.path + ".part"))
+        self.assertFalse(os.path.exists(self.path + ".partmap"))
+        self.assertTrue(any(int(r[6:].split("-")[0]) > 0 for r in MODE["log"] if r))
+
     def test07_multi_resume_changed_connections(self):
         reset(throttle=0.05)
-        j = Downloader(self.srv.url(), self.path, connections=2); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        j = Downloader(self.srv.url(), self.path, connections=2, zero_merge=False); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
         parts = self.path + ".parts"
         self.assertTrue(os.path.isdir(parts))
         old_layout = open(os.path.join(parts, "layout.txt")).read()
         reset()
-        j2 = Downloader(self.srv.url(), self.path, connections=5)
+        j2 = Downloader(self.srv.url(), self.path, connections=5, zero_merge=False)
         self.assertEqual(run_job(j2), "COMPLETED")
         self.assertEqual(sha(self.path), BLOB_SHA)          # hash proves no stale parts were merged
         self.assertNotEqual(old_layout, "v2:%d:5:%d" % (len(BLOB), -(-len(BLOB) // 5)))
+
+    def test07b_zeromerge_resume_changed_connections(self):
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=2); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        self.assertTrue(os.path.isfile(self.path + ".partmap"))
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=5)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+        self.assertFalse(os.path.exists(self.path + ".partmap"))
+
+    def test07c_zeromerge_symlink_refused(self):
+        tgt = os.path.join(os.path.dirname(self.path), "victim.txt")
+        with open(tgt, "wb") as f:
+            f.write(b"keep")
+        try:
+            os.symlink(tgt, self.path + ".part")
+        except OSError:
+            self.skipTest("symlink creation requires privileges on this host")
+        reset()
+        j = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j), "ERROR")
+        self.assertIn("symlink", j.info.error.lower())
+        with open(tgt, "rb") as f:
+            self.assertEqual(f.read(), b"keep")
+
+    def test07d_zeromerge_forced_kill_crash_recovery(self):
+        import subprocess, sys
+        reset(throttle=0.05)
+        child_code = (
+            "import sys, time\n"
+            "from core.downloader import Downloader\n"
+            "from core.security import DestinationPolicy\n"
+            "j = Downloader(sys.argv[1], sys.argv[2], connections=3, destination_policy=DestinationPolicy(allow_loopback=True))\n"
+            "j.start()\n"
+            "time.sleep(10)\n"
+        )
+        proc = subprocess.Popen([sys.executable, "-c", child_code, self.srv.url(), self.path])
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline and not os.path.isfile(self.path + ".partmap"):
+            time.sleep(0.05)
+        time.sleep(0.4)
+        proc.kill()
+        proc.wait(timeout=5)
+        self.assertFalse(os.path.exists(self.path), "killed download must never publish final file")
+        self.assertTrue(os.path.isfile(self.path + ".part"))
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
+
+    def test07e_zeromerge_corrupt_partmap_recovers_cleanly(self):
+        reset(throttle=0.05)
+        j = Downloader(self.srv.url(), self.path, connections=3); j.start(); time.sleep(0.8); j.stop(); j.wait(5)
+        with open(self.path + ".partmap", "w", encoding="utf-8") as mf:
+            mf.write("{corrupt-json")
+        reset()
+        j2 = Downloader(self.srv.url(), self.path, connections=3)
+        self.assertEqual(run_job(j2), "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
 
     def test08_single_failover_after_partial(self):
         reset(cut_first=2 * 1024 * 1024)
@@ -192,6 +278,91 @@ class DownloaderTests(unittest.TestCase):
         j = Downloader(self.srv.url(), self.path, connections=4); j.start(); time.sleep(0.6)
         t = time.time(); ok = cleanup.stop_job(j, 5.0)
         self.assertTrue(ok); self.assertLess(time.time() - t, 3.0)
+
+    def test03c_stop_interrupts_the_body_read_before_the_server_resumes(self):
+        release = threading.Event()
+        reading = threading.Event()
+        j = Downloader(self.srv.url(), self.path, connections=1)
+
+        def stall_body(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Length", str(len(BLOB)))
+            handler.end_headers()
+            release.wait(10)
+            handler.close_connection = True
+
+        def track(response):
+            stream = response.extensions["network_stream"]
+            read = stream.read
+            sockets.append(stream.get_extra_info("socket"))
+
+            def receive(*args, **kwargs):
+                reading.set()
+                return read(*args, **kwargs)
+
+            stream.read = receive
+            track_response(response)
+
+        track_response = j._track
+        sockets = []
+        shutdown_calls = []
+        shutdown = socket.socket.shutdown
+
+        def record_shutdown(sock, how):
+            shutdown_calls.append((sock, how))
+            return shutdown(sock, how)
+
+        with (mock.patch.object(H, "_get", stall_body),
+              mock.patch.object(j, "_track", track),
+              mock.patch.object(socket.socket, "shutdown", record_shutdown)):
+            j.start()
+            try:
+                self.assertTrue(reading.wait(5), "worker never started reading the response body")
+                self.assertTrue(cleanup.stop_job(j, 2), "a stalled body must not hold the download worker open")
+                self.assertIn((sockets[0], socket.SHUT_RDWR), shutdown_calls)
+                self.assertFalse(os.path.exists(self.path))
+            finally:
+                release.set()
+                j.wait(5)
+
+    def test03d_posix_worker_owns_response_close_after_socket_shutdown(self):
+        response = mock.Mock()
+        stream = mock.Mock()
+        response.extensions = {"network_stream": stream}
+        with mock.patch.object(os, "name", "posix"):
+            Downloader._interrupt_response(response)
+        stream.get_extra_info.return_value.shutdown.assert_called_once_with(socket.SHUT_RDWR)
+        response.close.assert_not_called()
+
+    def test03e_restart_waits_for_the_cancelled_worker_to_unwind(self):
+        previous_worker = threading.Event()
+        release = threading.Event()
+        job = Downloader(self.srv.url(), self.path, connections=1)
+        transfer = job._attempt_download
+        old_worker_cancelled = []
+
+        def attempt():
+            if previous_worker.is_set():
+                return transfer()
+            previous_worker.set()
+            release.wait(5)
+            old_worker_cancelled.append(job._stop.is_set())
+
+        with mock.patch.object(job, "_attempt_download", side_effect=attempt) as attempts:
+            job.start()
+            try:
+                self.assertTrue(previous_worker.wait(5))
+                job.stop()
+                job.resume()
+                self.assertTrue(job._stop.is_set(), "Start must not undo the previous transfer's Stop")
+                self.assertEqual(attempts.call_count, 1)
+            finally:
+                release.set()
+                job.wait(10)
+        self.assertEqual(attempts.call_count, 2)
+        self.assertEqual(old_worker_cancelled, [True])
+        self.assertEqual(job.info.status, "COMPLETED")
+        self.assertEqual(sha(self.path), BLOB_SHA)
 
     def test_merge_rejects_wrong_part_size(self):
         os.makedirs(self.path + ".parts")
@@ -398,7 +569,8 @@ class GuiTests(unittest.TestCase):
         h = "0123456789abcdef0123456789abcdef01234567"
         magnet = f"magnet:?xt=urn:btih:{h}&dn=restoretest"
         self.win.db.add_torrent(h, magnet, self.d, "restoretest")
-        self.win.db.add_torrent("f" * 40, os.path.join(self.d, "gone.torrent"), self.d, "gone")
+        missing = os.path.join(self.d, "nested-" + "x" * 75, "gone.torrent")
+        self.win.db.add_torrent("f" * 40, missing, self.d, "gone")
         before = len(self.warnings)
         win2 = M.MainWindow(); pump(0.6)
         try:

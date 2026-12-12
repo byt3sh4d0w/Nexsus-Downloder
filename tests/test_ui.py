@@ -254,7 +254,7 @@ class UiTests(unittest.TestCase):
         seen = []
         with mock.patch.object(TN.M.QDesktopServices, "openUrl", lambda u: seen.append(u.toLocalFile()) or True):
             m._acts["open"].trigger(); m._acts["folder"].trigger()
-        self.assertEqual(seen, [path, self.d])
+        self.assertEqual([os.path.normpath(x) for x in seen], [os.path.normpath(path), os.path.normpath(self.d)])
         m._acts["copy"].trigger(); self.assertEqual(QGuiApplication.clipboard().text(), self.srv.url("/f"))
         shown = []
         with mock.patch.object(TN.M, "DownloadDetailsDialog", lambda prov, p: type("D", (), {"exec": lambda s_: shown.append((prov(False), prov(True)))})()):
@@ -310,14 +310,27 @@ class UiTests(unittest.TestCase):
     def test_progress_animation_is_real_and_converges(self):
         w = self.win; t = w.table
         rid, _ = self.add("anim.bin", "DOWNLOADING", 100, 10)
-        it = t._items[rid][C_PROG]; R_SHOWN, R_PCT = TN.M.__dict__.get("R_SHOWN"), None
-        from gui.download_table import R_SHOWN as SH, R_PCT as PC
-        t.set_progress(rid, 80)
+        it = t._items[rid][C_PROG]
+        from gui.download_table import R_SHOWN
+
         seen = []
-        end = time.time() + 0.6
-        while time.time() < end:
-            TN.APP.processEvents(); seen.append(float(it.data(SH))); time.sleep(0.01)
-        self.assertEqual(seen[-1], 80.0)
+
+        def record_step(item):
+            if item is it:
+                seen.append(float(it.data(R_SHOWN)))
+
+        t.itemChanged.connect(record_step)
+        try:
+            t.set_progress(rid, 80)
+            self.assertTrue(t._anim.isActive(), "setting a new target starts the timer")
+            for _ in range(40):
+                if not t._anim.isActive():
+                    break
+                t._anim.timeout.emit()
+            self.assertEqual(it.data(R_SHOWN), 80.0)
+            self.assertFalse(t._anim.isActive(), "the timer stops after convergence")
+        finally:
+            t.itemChanged.disconnect(record_step)
         self.assertTrue(all(b >= a - 1e-9 for a, b in zip(seen, seen[1:])), "monotonic, never overshoots")
         self.assertLessEqual(max(seen), 80.0)
         self.assertGreater(len({round(x, 1) for x in seen}), 3, "must ease through intermediate values")

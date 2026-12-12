@@ -58,7 +58,9 @@ There is no HTTP server or public application API in the current product. See `A
 
 - Network I/O and blocking file operations must not block the Qt GUI thread.
 - Every worker needs explicit cancellation and bounded shutdown behavior.
-- Close responses/sockets when cancellation must interrupt blocked reads.
+- Shut down an active HTTP socket to interrupt a blocked body read. On POSIX, keep the descriptor open until its worker exits the response context.
+- A Start request during cancellation waits until the previous transfer releases its resources before resuming from partial data.
+- Wait for libtorrent's storage flush alert for the active handle before reporting a finished torrent as complete.
 - Protect shared scheduler/database state with appropriate locks.
 - Avoid emitting UI updates from arbitrary worker threads without safe Qt signal/slot delivery.
 - Stop monitors, timers, animations, and workers on shutdown.

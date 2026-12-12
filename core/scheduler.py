@@ -12,12 +12,12 @@ WAIT = object()          # claim(): nothing for this worker right now, ask again
 DONE = object()          # claim(): every range is complete, the worker can exit
 
 WINDOW = 4.0             # s   throughput is averaged over this sliding window (smoothing)
-MIN_OBS = 1.0            # s   an adapter's rate is not trusted before this much observation (until then it just explores)
+MIN_OBS = 0.5            # s   an adapter's rate is not trusted before this much observation (until then it just explores)
 RESPONSIVE = 0.75        # s   a shorter tail used so a *falling* rate reaches the scheduler quickly
                             #     (a slow adapter must not keep being judged by its old fast speed). On a rising rate the
                             #     longer window still wins, which is the safe direction (never over-assign to a newcomer).
-SLACK = 1.5              # x   hysteresis: a worker is held back only if its range would end >1.5x after the whole job should
-FLOOR = 0.75             # s   a range that would finish this quickly is always fine
+SLACK = 1.1              # x   hysteresis: a worker is held back only if its range would end >1.1x after the whole job should
+FLOOR = 0.10             # s   a range that would finish this quickly is always fine
 SUSPEND_AFTER = 2        # consecutive failures before an adapter is suspended (circuit breaker)
 BASE_COOLDOWN, MAX_COOLDOWN = 3.0, 20.0
 MAX_ATTEMPTS = 6         # failures of one range before the whole download is failed (bounded retries)

@@ -17,6 +17,18 @@ def is_combinable(name: str) -> bool:
     return "bluetooth" not in (name or "").lower()
 
 
+def attribute_rates(reports, http_total):
+    """Sum per-adapter rates over every running multi-adapter job.
+
+    -> ({ip: bytes/s}, unattributed bytes/s). Unattributed is HTTP traffic no adapter report
+    accounts for (single-connection jobs); it is never spread across adapters."""
+    per_ip = {}
+    for rep in reports:
+        for ip, r in (rep or {}).items():
+            per_ip[ip] = per_ip.get(ip, 0.0) + float((r or {}).get("rate") or 0.0)
+    return per_ip, max(0.0, float(http_total or 0.0) - sum(per_ip.values()))
+
+
 VIRTUAL_HINTS = ("vethernet", "vmware", "virtualbox", "vbox", "hyper-v", "docker", "wsl", "tap-", "tap ", "tun", "wireguard",
                  "tailscale", "zerotier", "vpn", "openvpn", "nordlynx", "loopback", "virtual", "veth", "br-")
 
@@ -26,6 +38,20 @@ def is_virtual(name: str) -> bool:
     auto-selected as extra bandwidth. The user can still enable them by hand."""
     n = (name or "").lower()
     return any(h in n for h in VIRTUAL_HINTS)
+
+
+# MAC prefixes assigned to hypervisors (VirtualBox incl. its Host-Only adapter 0A:00:27, VMware, Hyper-V/WSL, Parallels, QEMU).
+# An adapter carrying one is virtual whatever Windows named it ("Ethernet 7"). Adapters without MAC metadata are not matched.
+VM_MAC_PREFIXES = ("08:00:27", "0a:00:27", "00:50:56", "00:0c:29", "00:05:69", "00:1c:14", "00:15:5d", "00:1c:42", "52:54:00")
+
+
+def has_vm_mac(addrs):
+    """True when one of the interface's psutil addresses is a hypervisor-assigned MAC."""
+    for a in addrs or []:
+        if getattr(a, "family", None) == psutil.AF_LINK and isinstance(a.address, str):
+            if a.address.lower().replace("-", ":").startswith(VM_MAC_PREFIXES):
+                return True
+    return False
 
 
 @dataclass
@@ -73,7 +99,7 @@ class NetworkMonitor:
             lname = ifname.lower()
             if ("loopback" in lname or lname in {"lo", "lo0"}):
                 continue
-            if not st.isup:
+            if not st.isup or has_vm_mac(addrs.get(ifname)):      # hypervisor adapters are not Internet connections: never listed or probed
                 continue
             ip = ""
             for a in addrs.get(ifname, []):

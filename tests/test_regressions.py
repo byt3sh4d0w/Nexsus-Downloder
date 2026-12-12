@@ -1,5 +1,5 @@
 """Regression tests for the v10.1 bug-fix round (real MainWindow, real downloader, local mock server)."""
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 
@@ -315,7 +315,7 @@ class ConnectionSettings(Base):
         self.assertEqual(w.jobs[rid].connections, 6); self.assertEqual(self.status(rid), "DOWNLOADING")
         self.assertEqual(w.db.get(rid)["connections"], 6)
         self.assertEqual((w.conn.value(), w.simul.value()), (2, 1))
-        w.settings.update(connections=8, simultaneous_files=3)
+        w.settings.update(connections=8, simultaneous_files=3, max_speed_kbps=0)   # 50 KB/s must not leak into later tests (the limit is now really enforced)
         w.pause_one(rid); self.assertTrue(wait_for(lambda: self.status(rid) == "PAUSED"))
         w.simul.setValue(3); w.start_one(rid); pump(0.2); self.assertEqual(w.jobs[rid].connections, 6, "resume keeps the per-download value")
 
@@ -345,15 +345,46 @@ class ConnectionSettings(Base):
 
     def test_engine_really_opens_the_configured_number_of_connections(self):
         for n in (2, 5):
-            reset(throttle=0.02)
-            path = os.path.join(self.d, f"n{n}.bin")
-            j = Downloader(self.srv.url(), path, connections=n); j.start()
-            self.assertTrue(wait_for(lambda: not j.is_alive(), 60)); self.assertEqual(j.info.status, "COMPLETED")
-            self.assertEqual(sha(path), BLOB_SHA)
-            # v10.5: ranges are small and pulled from a shared queue, so there are >= n requests; the CONNECTION count is what is configured.
-            self.assertGreaterEqual(MODE["gets"], n, f"server received {MODE['gets']} range requests for connections={n}")
-            self.assertGreaterEqual(MODE["peak"], n - 1, "the connections really run in parallel")
-            self.assertLessEqual(MODE["peak"], n, "never more simultaneous connections than configured")
+            with self.subTest(connections=n):
+                reset()
+                path = os.path.join(self.d, f"n{n}.bin")
+                ready = threading.Barrier(n)
+                lock = threading.Lock()
+                active = peak = requests = 0
+
+                class Handler(TN.H):
+                    def do_GET(self):
+                        nonlocal active, peak, requests
+                        with lock:
+                            active += 1
+                            requests += 1
+                            first_wave = requests <= n
+                            peak = max(peak, active)
+                        try:
+                            if first_wave:
+                                try:
+                                    ready.wait(timeout=8)
+                                except threading.BrokenBarrierError:
+                                    pass  # Serve the body so a failed barrier yields an assertion.
+                            self._get()
+                        finally:
+                            with lock:
+                                active -= 1
+
+                with Srv(Handler) as srv:
+                    j = Downloader(srv.url(), path, connections=n)
+                    j.start()
+                    try:
+                        self.assertTrue(wait_for(lambda: not j.is_alive(), 60))
+                    finally:
+                        if j.is_alive():
+                            j.stop()
+                            j.wait(5)
+                self.assertEqual(j.info.status, "COMPLETED")
+                self.assertEqual(sha(path), BLOB_SHA)
+                self.assertFalse(ready.broken, "all configured workers must reach the server together")
+                self.assertGreaterEqual(requests, n)
+                self.assertEqual(peak, n, "the configured connections really run in parallel")
 
     def test_validation_limits(self):
         j = Downloader(self.srv.url(), os.path.join(self.d, "x"), connections=999); self.assertEqual(j.connections, 32)
@@ -434,7 +465,7 @@ class SettingsTests(Base):
         d = self.open(); d.settings["delete_action"] = ""; d.accept_settings(); self.assertEqual(self.win.settings["delete_action"], "")
 
     def test_all_pages_exist_and_no_decorative_controls(self):
-        d = self.open(); self.assertEqual([d.nav.item(i).text() for i in range(d.nav.count())], ["General", "Downloads", "Network", "Torrents", "Advanced"])
+        d = self.open(); self.assertEqual([d.nav.item(i).text() for i in range(d.nav.count())], ["General", "Appearance", "Downloads", "Network", "Torrents", "Advanced"])
         self.assertFalse(hasattr(d, "debug"), "the old do-nothing 'detailed errors' checkbox is gone")
 
 
@@ -541,6 +572,26 @@ class ActionSystem(Base):
             QTest.mouseClick(t.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center()); pump(0.05)
         self.assertEqual(shown, [a]); self.assertEqual(w.selected_ids(), [b]); self.assertEqual(self.status(a), "PAUSED")
 
+    def test_clicking_more_button_really_opens_the_popup_menu(self):
+        """The existing test mocks _show_more_menu; this one uses the real click path and looks for the popup."""
+        from PySide6.QtCore import QTimer
+        w = self.win; t = w.table; a, _ = self.seed("pop.bin", "PAUSED"); seen = []
+        def grab():
+            pw = TN.APP.activePopupWidget()
+            if pw is not None:
+                seen.append([x.text() for x in pw.actions() if x.text()]); pw.close()
+        QTimer.singleShot(300, grab)
+        cell = t.visualRect(t.model().index(t.row_of(a), C_ACT)); rect = dict(t.itemDelegate().button_rects(cell))["more"]
+        QTest.mouseClick(t.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center()); pump(0.6)
+        self.assertTrue(seen and "Remove from list" in seen[0], f"no popup menu appeared after clicking the dots: {seen}")
+
+    def test_more_menu_failure_is_reported_not_swallowed(self):
+        w = self.win; a, _ = self.seed("boom.bin", "PAUSED"); msgs = []
+        with mock.patch.object(M.MainWindow, "_build_more_menu", side_effect=RuntimeError("boom")), \
+                mock.patch.object(QMessageBox, "warning", lambda *x, **k: msgs.append(x[2])):
+            w._show_more_menu(a)
+        self.assertTrue(msgs and "boom" in msgs[0])
+
     def test_remove_vs_delete_still_distinct(self):
         w = self.win; rid, path = self.seed("rm.bin", "COMPLETED", size=3, done=3); open(path, "wb").write(b"abc")
         w._build_more_menu(rid)._acts["remove"].trigger(); self.assertTrue(os.path.exists(path)); self.assertIsNone(w.db.get(rid))
@@ -596,7 +647,7 @@ class DetailsDialogTests(Base):
     def test_interfaces_listed_from_real_usage(self):
         w = self.win; rid, _ = self.seed("n.bin", "DOWNLOADING", size=10, done=5)
         class J:
-            connections = 2; info = type("I", (), {"total": 10, "done": 5, "speed": 1.0, "error": "", "final_url": "", "range_supported": True, "tls_verified": False})()
+            connections = 2; info = type("I", (), {"status": "DOWNLOADING", "total": 10, "done": 5, "speed": 1.0, "error": "", "final_url": "", "range_supported": True, "tls_verified": False})()
             def network_usage(s): return {"10.0.0.7": 2}
             def is_alive(s): return True
         w.jobs[rid] = J()
@@ -691,7 +742,7 @@ class TableLayoutTests(unittest.TestCase):
     def test_only_name_is_user_resizable_and_others_follow(self):
         from gui.download_table import C_SIZE, C_STATUS, C_ACT
         from PySide6.QtWidgets import QHeaderView
-        t = self.table(1500); h = t.horizontalHeader()
+        t = self.table(1600); h = t.horizontalHeader()
         self.assertEqual(h.sectionResizeMode(C_NAME), QHeaderView.ResizeMode.Interactive)
         for c in range(2, t.columnCount()): self.assertEqual(h.sectionResizeMode(c), QHeaderView.ResizeMode.Fixed, c)
         default_name = t.columnWidth(C_NAME); other = {c: t.columnWidth(c) for c in range(2, t.columnCount())}

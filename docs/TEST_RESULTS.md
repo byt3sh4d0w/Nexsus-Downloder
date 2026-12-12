@@ -1,5 +1,7 @@
 # Test Results - Nexus Downloader v10.5
 
+This file records an earlier test run. See the [final verification report](../FINAL_VERIFICATION_REPORT.md) for the 274-test suite and current CI evidence.
+
 Environment: Windows, Python 3.12.10, PySide6 6.12.0, httpx 0.28.1, psutil 7.2.2.
 Command pattern: QT_QPA_PLATFORM=offscreen python -m unittest <module> -v
 

@@ -10,6 +10,19 @@ class Database:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        try:
+            self._open()
+        except sqlite3.DatabaseError:
+            # Damaged file: keep it for recovery (never delete user data) and start a fresh database
+            # instead of crashing at launch.
+            getattr(self, "conn", None) and self.conn.close()
+            for suffix in ("", "-wal", "-shm"):
+                p = Path(str(self.path) + suffix)
+                if p.exists():
+                    p.replace(Path(f"{self.path}.corrupt-{datetime.now():%Y%m%d-%H%M%S}{suffix}"))
+            self._open()
+
+    def _open(self):
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         # WAL + NORMAL: a commit no longer waits for a full disk flush, which

@@ -35,12 +35,12 @@ class SettingsDialog(QDialog):
         self.setMinimumSize(780, 560)
         root = QVBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         body = QHBoxLayout(); body.setSpacing(0); root.addLayout(body, 1)
-        self.nav = QListWidget(); self.nav.setObjectName("settingsNav"); self.nav.setFixedWidth(190); self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.nav.setIconSize(QSize(18, 18))
+        self.nav = QListWidget(); self.nav.setObjectName("settingsNav"); self.nav.setFixedWidth(160); self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.nav.setIconSize(QSize(18, 18))
         self.stack = QStackedWidget()
         body.addWidget(self.nav); body.addWidget(self.stack, 1)
         self._pages = {}
         for name, ic in PAGES:
-            it = QListWidgetItem(icon(ic, theme.MUTED), name); it.setSizeHint(QSize(190, 38)); self.nav.addItem(it)
+            it = QListWidgetItem(icon(ic, theme.MUTED), name); it.setSizeHint(QSize(160, 38)); self.nav.addItem(it)
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.stack.addWidget(self._page(self._general())); self.stack.addWidget(self._page(self._appearance())); self.stack.addWidget(self._page(self._downloads()))
         self.stack.addWidget(self._page(self._network())); self.stack.addWidget(self._page(self._torrents()))
@@ -57,7 +57,7 @@ class SettingsDialog(QDialog):
 
     # ---- layout helpers -------------------------------------------------
     def _page(self, widget):
-        w = QWidget(); l = QVBoxLayout(w); l.setContentsMargins(26, 22, 26, 18); l.addWidget(widget); l.addStretch(); return w
+        w = QWidget(); l = QVBoxLayout(w); l.setContentsMargins(18, 18, 18, 16); l.addWidget(widget); l.addStretch(); return w
 
     def _section(self, title):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10)
@@ -81,7 +81,11 @@ class SettingsDialog(QDialog):
 
     def _dir_row(self, key, placeholder):
         e = QLineEdit(str(self.settings.get(key, "") or "")); e.setPlaceholderText(placeholder)
-        b = QPushButton(); b.setIcon(icon("folder", theme.TEXT)); b.setToolTip("Choose folder"); b.setAccessibleName("Choose folder"); b.setFixedWidth(48)
+        b = QPushButton()
+        b.setIcon(icon("folder", theme.TEXT))
+        b.setToolTip("Choose folder")
+        b.setAccessibleName("Choose folder")
+        b.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         b.clicked.connect(lambda: (lambda d: d and e.setText(d))(QFileDialog.getExistingDirectory(self, "Choose folder", e.text() or str(Path.home()))))
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.addWidget(e, 1); h.addWidget(b)
         w.edit = e
@@ -146,13 +150,13 @@ class SettingsDialog(QDialog):
         return w
 
     def _select_accent(self, name):
-        for n, b in self.accent_buttons.items():
-            b.setChecked(n == name)
-            b._apply_style()
+        self.accent_buttons[name].setChecked(True)          # exclusive group: this unchecks the others
+        for b in self.accent_buttons.values():
+            b.setStyleSheet(self._swatch_style(b))
 
     def _swatch_style(self, b):
         """A solid colored square with a selection ring when checked."""
-        sel = theme.ACCENT if b.isChecked() else theme.BORDER
+        sel = theme.TEXT if b.isChecked() else theme.BORDER     # TEXT: a ring in the accent colour would vanish against its own fill
         return (f"background: {b._swatch}; border: 2px solid {sel}; border-radius: 10px; "
                 f"min-height: 60px; min-width: 116px;")
 
@@ -160,6 +164,8 @@ class SettingsDialog(QDialog):
         w, v = self._section("Network")
         self.multi_network = self._check(v, "Combine all enabled online adapters for HTTP/HTTPS downloads", "multi_network",
                                          "New and resumed downloads. Byte-range connections are spread across adapters; this is not OS-level bonding.")
+        self.allow_lan = self._check(v, "Allow downloads from private / LAN IP addresses", "allow_lan_downloads",
+                                     "Keep off unless downloading from a trusted local server. Link-local and cloud metadata addresses stay blocked.")
         self.net_interval = self._spin(1, 15, "network_interval", " s")
         self._field(v, "Adapter check interval", self.net_interval, "Global. How often adapters and internet access are re-tested.")
         v.addWidget(QLabel("Adapters used for downloads"))
@@ -250,7 +256,7 @@ class SettingsDialog(QDialog):
             "confirm_delete": self.confirm_delete.isChecked(), "accept_url_drop": self.accept_drop.isChecked(),
             "connections": conns, "simultaneous_files": simul, "max_speed_kbps": self.max_speed.value(),
             "read_timeout": self.read_timeout.value(), "max_retries": self.max_retries.value(),
-            "multi_network": self.multi_network.isChecked(), "network_interval": self.net_interval.value(),
+            "multi_network": self.multi_network.isChecked(), "allow_lan_downloads": self.allow_lan.isChecked(), "network_interval": self.net_interval.value(),
             "torrent_dir": torrent_dir, "torrent_port": self.torrent_port.value(),
             "torrent_down_kbps": self.torrent_down.value(), "torrent_up_kbps": self.torrent_up.value(),
             "torrent_auto_resume": self.torrent_auto.isChecked(), "defender_scan": self.defender.isChecked(),

@@ -14,7 +14,7 @@ class DeleteDownloadsDialog(QDialog):
         self.remember = False
         self.setWindowTitle(f"Delete selected downloads ({len(rows)})")
         self.setModal(True)
-        self.setMinimumWidth(620)
+        self.setMinimumWidth(680)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 18)
