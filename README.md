@@ -300,6 +300,6 @@ See the [roadmap](ROADMAP.md) for remaining work, including packaged builds, dis
 
 ## License and acknowledgements
 
-MIT License, "Copyright (c) 2026 Nexus Downloader Contributors" (see [LICENSE](LICENSE); the copyright holder wording has not been confirmed by the owner). Dependencies keep their own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The origin and license of the logo files in `assets/` are recorded there as **unresolved**.
+The original Nexus Downloader application code is released under the [MIT License](LICENSE), copyright © 2026 Ayush Sharma. Dependencies retain their own licenses. Ayush Sharma created the project logo with ChatGPT assistance and permits redistribution and modification to the extent of the rights he holds. See [Third-Party Notices](THIRD_PARTY_NOTICES.md) for details.
 
 Built with PySide6 / Qt, httpx, psutil and libtorrent.

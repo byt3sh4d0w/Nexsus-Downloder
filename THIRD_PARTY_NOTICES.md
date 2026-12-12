@@ -1,8 +1,8 @@
 # Third-Party Notices — Nexus Downloader v10.5
 
-Nexus Downloader is distributed under the MIT License (see `LICENSE`). This file lists the
-third-party packages it depends on and their licenses. The Nexus source itself is MIT-licensed;
-the dependencies below are **not** relicensed — each keeps its own license and copyright.
+Ayush Sharma's original Nexus Downloader application code is released under the MIT License
+(see `LICENSE`). Each dependency retains its own license and copyright. The bundled logo
+has the separate permission documented below.
 
 ## Direct dependencies (`requirements.txt`)
 
@@ -30,7 +30,12 @@ the dependencies below are **not** relicensed — each keeps its own license and
 
 | Asset | Origin | License |
 |---|---|---|
-| `assets/logo.png`, `assets/logo_source.png`, `assets/logo_64.png`, `assets/nexus.ico` | Present in the initial repository import; original source and creator unverified | License and redistribution permission unverified |
+| `assets/logo.png`, `assets/logo_source.png`, `assets/logo_64.png`, `assets/nexus.ico` | Created by Ayush Sharma for Nexus Downloader using ChatGPT-generated artwork | Ayush Sharma permits redistribution and modification to the extent of the rights he holds |
+
+The [OpenAI Terms of Use](https://openai.com/policies/row-terms-of-use/#content) describe the
+assignment of OpenAI’s interest, if any, in generated output to the user, as between the
+parties and subject to applicable law. The assignment excludes other users’ output and
+third-party output. This notice makes no claim of exclusive copyright in the logo.
 
 ## What this means for distribution
 
@@ -41,9 +46,3 @@ the dependencies below are **not** relicensed — each keeps its own license and
 - This document is a best-effort inventory based on the declared dependencies at the time
   of writing. If a dependency's license changes, or a transitive dependency is added,
   this file must be updated before release.
-
-## Open questions
-
-- The exact copyright holder(s) of the original Nexus source code should be confirmed
-  before publishing under the MIT license. `LICENSE` currently uses a placeholder
-  ("Nexus Downloader Contributors"). See `docs/RELEASE_CHECKLIST.md`.
