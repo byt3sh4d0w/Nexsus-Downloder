@@ -1,4 +1,5 @@
 import base64
+from copy import deepcopy
 import hashlib
 import ipaddress
 import json
@@ -15,6 +16,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .partmap import restore_layout
+from .shared_capacity import SharedCapacityObserver
 from .scheduler import DONE, WAIT, MIN_SPLIT_SUFFIX, PREEMPT_COOLDOWN, RangeScheduler, connection_targets
 from .security import (
     DestinationBlockedError,
@@ -202,6 +204,7 @@ class Downloader:
         self._network_used = set()
         self._network_use_counts = {}
         self._network_plan = {}
+        self._shared_capacity = {}
         self.on_update = None
         self.security = {"transport": "", "tls_verified": False, "url_valid": False}
 
@@ -220,6 +223,8 @@ class Downloader:
         self._pause.set()
         self.info.error = ""
         self.info.status = "DOWNLOADING"
+        with self._lock:
+            self._shared_capacity = {}
         self._reset_speed_meter(self.info.done)
 
     def _run_transfers(self):
@@ -314,6 +319,11 @@ class Downloader:
     def network_plan(self):
         with self._lock:
             return dict(self._network_plan)
+
+    def shared_capacity_report(self):
+        """Return evidence collected from this transfer, or an empty report."""
+        with self._lock:
+            return deepcopy(self._shared_capacity)
 
     def _emit(self, force=False):
         now = time.perf_counter()
@@ -926,20 +936,28 @@ class Downloader:
         use_pwrite = hasattr(os, "pwrite")
         self.discarded_split_bytes = 0
 
+        def partition_layout(idx, suffix):
+            """Update the checkpoint layout while holding both scheduler and map locks."""
+            _, a, b = ranges[idx]
+            if a % chunk_size or b != min(a + chunk_size - 1, total - 1):
+                return None
+            child = len(ranges)
+            end = b - suffix
+            ranges[idx] = (idx, a, end)
+            ranges.append((child, end + 1, b))
+            part_sizes[child] = 0
+            return child
+
         def split_active(idx, ip, a, b):
-            # Only an original span can split. The current writer changes its own
-            # boundary between writes before a second worker may claim the suffix.
+            # Only an original span can split. Its writer changes the boundary
+            # before another worker may claim the suffix.
             if a % chunk_size or b != min(a + chunk_size - 1, total - 1):
                 return 0
             with map_lock, sched.lock:
                 suffix = sched.split_suffix(idx, ip)
                 if not suffix:
                     return 0
-                child = len(ranges)
-                end = b - suffix
-                ranges[idx] = (idx, a, end)
-                ranges.append((child, end + 1, b))
-                part_sizes[child] = 0
+                child = partition_layout(idx, suffix)
                 sched.enqueue_split(idx, child, suffix)
             save_map(force=True)
             return suffix
@@ -1048,12 +1066,22 @@ class Downloader:
                             current_ips[slot] = ip
                             report_assignment()
                     idx = sched.claim(ip)
+                    partitioned = False
+                    if idx is WAIT and 0 < len(sched.queue) <= budget and not self.speed_limit_bps:
+                        with map_lock:
+                            idx = sched.claim_partition(ip, partition_layout)
+                        partitioned = idx is not WAIT
                     if idx is DONE:
                         return
                     if idx is WAIT:
                         self._stop.wait(0.05)
                         continue
                     try:
+                        if partitioned:
+                            try:
+                                save_map(force=True)
+                            except OSError as exc:
+                                raise _NonRetryableError(f"Could not save the download checkpoint: {exc}") from exc
                         client = client or self._client(ip)
                         ok = fetch(client, fd, fh, ip, idx)
                     except (_RangeViolation, _NonRetryableError) as exc:
@@ -1095,6 +1123,30 @@ class Downloader:
 
         def eligible():
             return self._valid_network_ips() or ([None] if not self.network_ips else [])
+
+        observer = SharedCapacityObserver()
+
+        def sample_capacity():
+            if self.speed_limit_bps or (self.network_provider is None and len(self.network_ips) < 2):
+                return
+            now = time.monotonic()
+            if not self._pause.is_set():
+                observer.observe(now, {}, {}, loaded=False)
+            else:
+                with state_lock, sched.lock:
+                    if len(sched.queue) < budget:
+                        return
+                    counts = Counter(ip for ip in current_ips if ip)
+                    totals = {ip: sched.adapters[ip].bytes for ip in counts}
+                    loaded = all(sched.adapters[ip].active and not sched.adapters[ip].suspended(now)
+                                 for ip in counts)
+                observer.observe(now, counts, totals, loaded=loaded)
+            with self._lock:
+                self._shared_capacity = {}
+                if observer.report:
+                    self._shared_capacity["possible_shared_ceiling"] = observer.report
+                if observer.marginal:
+                    self._shared_capacity["allocation_observation"] = observer.marginal
 
         def balance():
             nonlocal last_proposal
@@ -1150,6 +1202,7 @@ class Downloader:
             if time.monotonic() >= next_look and not abort.is_set():
                 next_look = time.monotonic() + self.ADAPTER_REFRESH
                 balance()
+                sample_capacity()
         for t in threads:
             t.join()
 

@@ -36,6 +36,8 @@ TAIL_HANDOFF_COST = 0.10  # s; minimum predicted saving to cover reacquisition a
 MIN_SPLIT_SUFFIX = 64 * 1024
 MIN_READ_BLOCK = 64 * 1024
 READ_BLOCK_TARGET_SECONDS = 0.10
+MIN_PENDING_PIECE = 128 * 1024
+MIN_PENDING_RANGE = 512 * 1024
 
 
 def connection_targets(ips, budget, rates=None):
@@ -288,6 +290,42 @@ class RangeScheduler:
             self.queue.appendleft(child_idx)
 
     # ---- claiming ----------------------------------------------------------------------------------
+    def claim_partition(self, ip, partition):
+        """Claim a short prefix while leaving an independently claimable suffix."""
+        with self.lock:
+            now = self.clock()
+            adapter = self.adapters[ip]
+            if self.fatal or not self.queue or not self.inflight or adapter.suspended(now) or adapter.barred(now):
+                return WAIT
+            rate = adapter.rate(now)
+            if not rate or self.slower_than(ip, PREEMPT_FACTOR):
+                return WAIT
+            faster = [peer for peer in self.adapters.values()
+                      if peer is not adapter and peer.capacity and not peer.suspended(now)
+                      and not peer.barred(now) and (peer.rate(now) or 0.0) >= rate / PREEMPT_FACTOR]
+            if not faster or any(peer.active < peer.capacity for peer in faster):
+                return WAIT
+            idx = self.queue[0]
+            remaining = self.remaining[idx]
+            if remaining < MIN_PENDING_RANGE:
+                return WAIT
+            budget = max(FLOOR, SLACK * self.left / max(self._total_rate(now), rate))
+            share = rate / (adapter.active + 1)
+            if remaining <= budget * share:
+                return WAIT
+            prefix = int(budget * share // MIN_READ_BLOCK) * MIN_READ_BLOCK
+            if prefix < MIN_PENDING_PIECE or remaining - prefix < MIN_PENDING_PIECE:
+                return WAIT
+            suffix = remaining - prefix
+            child = partition(idx, suffix)
+            if child is None:
+                return WAIT
+            self.queue.popleft()
+            self.inflight.add(idx)
+            adapter.active += 1
+            self.enqueue_split(idx, child, suffix)
+            return idx
+
     def claim(self, ip):
         """-> a range index, WAIT or DONE. Ranges are exclusive: a claimed range is owned by exactly one worker until it is
         completed or failed, so two workers can never write the same bytes."""

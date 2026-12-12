@@ -233,3 +233,63 @@ as adapters appear. Throughput differences were small. Candidate trials reported
 zero client-iterator bytes discarded at split boundaries, a count that excludes
 lower-level buffering. The control's source preloading adds RSS overhead, so
 its peak RSS cannot establish a memory improvement.
+
+### Pre-request range sizing and sustained phase measurements
+
+Arch Linux and Python 3.13.18. The original six configurations were unchanged.
+Three interleaved trials per scenario and build compared the candidate against
+`9455f90`. All 36 transfers passed SHA-256. An earlier sizing rule that also
+split 384 KiB pending ranges lowered the six-path median from 18.08 to 17.77 MB/s
+and added a request. The retained policy excludes pending ranges below 512 KiB.
+
+| Scenario | MB/s, control → candidate | Utilization, control → candidate | Time CoV, candidate | Requests, control → candidate | CPU s, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 7.86 → 7.86 | 87.3 → 87.3% | 1.1% | 66 → 66 | 0.388 → 0.335 | 16.7 → 15.0 |
+| Six paths | 17.79 → 18.30 | 84.7 → 87.1% | 1.9% | 78 → 78 | 0.492 → 0.535 | 28.3 → 31.6 |
+| 40 + 5 MB/s, 256 MB | 42.16 → 42.30 | 93.7 → 94.0% | 0.7% | 98 → 98 | 3.037 → 3.015 | 246.4 → 237.7 |
+| 8 + 4 + 2 MB/s | 13.38 → 13.33 | 95.6 → 95.2% | 0.2% | 73 → 73 | 0.601 → 0.561 | 30.6 → 28.6 |
+| 4 + 4 MB/s | 7.69 → 7.69 | 96.1 → 96.1% | 1.7% | 63 → 63 | 0.489 → 0.526 | 21.0 → 22.2 |
+| Shared 4 MB/s uplink | 3.90 → 3.90 | 97.4 → 97.6% | 0.2% | 33 → 33 | 0.237 → 0.233 | 8.5 → 8.2 |
+
+The 256 MB comparison recorded 556,464
+client-iterator bytes discarded in the three control trials and
+0 in the three candidate
+trials. This count excludes socket buffers and retransmissions. The control
+loader preloads code, so its peak RSS values cannot establish a memory advantage.
+
+Separate sustained tests used 96 MB for 8 + 1, 126 MB for six paths, and 384 MB
+for 40 + 5. Each build ran two trials per scenario with the original speed caps
+and connection settings. All 12 completed with matching SHA-256. Middle throughput
+uses sampled progress between approximately 20% and 80% of the payload.
+
+| Sustained case | End-to-end MB/s, control → candidate | Middle MB/s, control → candidate | First write, candidate ms | Last write to publication, candidate ms | Candidate TCP accepts / requests | Candidate cold / reused GET headers, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 8.80 → 8.84 | 8.95 → 8.94 | 114 | 125 | 12 / 98.5 | 3.63 / 1.57 |
+| Six paths | 19.47 → 19.91 | 21.06 → 21.00 | 83 | 137 | 15 / 146.5 | 5.24 / 1.77 |
+| 40 + 5 MB/s | 42.72 → 42.95 | 44.89 → 44.92 | 27 | 276 | 12 / 98.0 | 3.42 / 2.04 |
+
+The 40 + 5 MB/s case spent about 0.28 s after the last write, including final
+hash verification and publication. The 8 + 1 and six-path jobs reached their
+simulated caps through the middle of the transfer. The gap in shorter cases
+comes primarily from the startup and tail phases under this simulator. These
+loopback timings do not measure TLS handshakes, physical interfaces, or disk
+latency on a different filesystem. The sustained six-path candidate discarded
+256,751 split bytes in one of the two trials, so the reduction in the shorter
+large-file case does not eliminate client discard in general.
+
+| Sustained case | CPU s, control → candidate | Peak RSS MiB, control → candidate | Candidate idle worker-seconds | Candidate active worker fraction | Candidate last 10% incl. publication, s | Candidate median GET lifetime, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 96 MB, 8 + 1 | 1.72 → 1.41 | 216.5 → 216.6 | 2.18 | 97.5% | 1.13 | 622 |
+| 126 MB, six paths | 2.14 → 1.75 | 275.7 → 275.8 | 3.49 | 95.3% | 0.81 | 440 |
+| 384 MB, 40 + 5 | 4.60 → 4.29 | 784.3 → 784.3 | 2.54 | 96.4% | 1.11 | 505 |
+
+Idle capacity and the final 10% are approximate because progress and worker
+counts were sampled every 100 ms. CPU and RSS include the simulator.
+
+The production diagnostic was also exercised with a second path joining during
+72, 80, and 88 MB transfers. All six outputs passed SHA-256. It reported a
+possible shared ceiling in two of three shared-cap runs at 3.99 and 4.02 MB/s.
+One shared run remained inconclusive. None of the three independent runs
+reported a shared ceiling. The 72 MB independent run measured a 3.90 MB/s
+increase after the second path joined. The detector leaves allocation unchanged
+when the available samples provide insufficient evidence.
