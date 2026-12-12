@@ -38,6 +38,7 @@ MIN_READ_BLOCK = 64 * 1024
 READ_BLOCK_TARGET_SECONDS = 0.10
 MIN_PENDING_PIECE = 128 * 1024
 MIN_PENDING_RANGE = 512 * 1024
+STARTUP_READ_RANGE_LIMIT = 512 * 1024
 
 
 def connection_targets(ips, budget, rates=None):
@@ -238,8 +239,8 @@ class RangeScheduler:
             default=0.0,
         )
 
-    def read_block_size(self, ip, default):
-        """Give measured slow lanes more chances to act before a response ends."""
+    def read_block_size(self, ip, default, *, range_bytes=None):
+        """Measure a new path sooner and revisit slow-path handoffs more often."""
         if default <= MIN_READ_BLOCK:
             return default
         with self.lock:
@@ -247,6 +248,10 @@ class RangeScheduler:
             adapter = self.adapters[ip]
             rate = adapter.rate(now)
             if not rate:
+                if (range_bytes is not None and 0 < range_bytes <= STARTUP_READ_RANGE_LIMIT
+                        and any(peer is not adapter and peer.capacity and not peer.suspended(now)
+                                for peer in self.adapters.values())):
+                    return MIN_READ_BLOCK
                 return default
             fastest = max(
                 (peer.rate(now) or 0.0 for peer in self.adapters.values()

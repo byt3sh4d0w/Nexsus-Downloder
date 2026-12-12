@@ -28,6 +28,18 @@ class Clock:
 class SchedulerUnit(unittest.TestCase):
     """Pure scheduling logic with a fake clock."""
 
+    def test_startup_read_sizes_are_small_only_for_short_multipath_responses(self):
+        s = self.mk()
+        default = 256 * 1024
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(A, default, range_bytes=MB), default)
+        self.assertEqual(s.read_block_size(A, 32 * 1024, range_bytes=384 * 1024), 32 * 1024)
+        s.add_adapter(B, capacity=0)
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), default)
+        s.add_adapter(B)
+        s.adapters[A].last_rate = 4 * MB
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), default)
+
     def test_pending_partition_keeps_both_pieces_claimable_without_overlap(self):
         s = self.mk(2, MB)
         self.assertEqual(s.claim(A), 0)

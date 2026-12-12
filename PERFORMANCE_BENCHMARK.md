@@ -293,3 +293,30 @@ One shared run remained inconclusive. None of the three independent runs
 reported a shared ceiling. The 72 MB independent run measured a 3.90 MB/s
 increase after the second path joined. The detector leaves allocation unchanged
 when the available samples provide insufficient evidence.
+
+### Earlier throughput samples on short responses
+
+A separate three-trial lab experiment compared the default timing with a 50 ms
+handoff threshold and with 64 KiB reads before a path had a throughput estimate.
+The lower threshold did not improve either short case. Earlier sampling raised
+the 8 + 1 median from 7.86 to 8.59 MB/s and the six-path median from 18.35 to
+18.92 MB/s. All 18 lab transfers passed SHA-256. The retained policy uses those
+startup reads only when another path is available and the response is at most
+512 KiB.
+
+Three interleaved control and candidate runs per unchanged scenario compared the
+retained code with `670190e`. All 36 outputs passed SHA-256.
+
+| Scenario | MB/s, control → candidate | Utilization, control → candidate | Writes, control → candidate | CPU s, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 7.85 → 8.57 | 87.2 → 95.2% | 137 → 199 | 0.437 → 0.482 | 21.1 → 27.5 |
+| Six paths | 18.32 → 19.18 | 87.2 → 91.3% | 159 → 297 | 0.559 → 0.607 | 33.5 → 46.5 |
+| 4 + 4 MB/s | 7.69 → 7.70 | 96.1 → 96.2% | 123 → 187 | 0.531 → 0.539 | 23.6 → 27.3 |
+| 8 + 4 + 2 MB/s | 13.33 → 13.36 | 95.2 → 95.4% | 161 → 268 | 0.546 → 0.571 | 32.1 → 38.8 |
+| 40 + 5 MB/s, 256 MB | 42.47 → 42.50 | 94.4 → 94.4% | 1106 → 1095 | 3.037 → 3.078 | 231.7 → 242.2 |
+| Shared 4 MB/s uplink | 3.91 → 3.90 | 97.8 → 97.4% | 61 → 93 | 0.304 → 0.312 | 12.3 → 13.6 |
+
+Mean utilization across the six scenario medians was 92.99% → 95.00%.
+The additional writes trade modest measured write-call time for earlier
+rate estimates. Write timings on temporary storage cannot establish the cost
+on a slower physical device.

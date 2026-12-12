@@ -992,7 +992,10 @@ class Downloader:
                         if got != eff_ip:
                             raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
                     written = local
-                    chunk_sz = sched.read_block_size(ip, 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024)
+                    chunk_sz = sched.read_block_size(
+                        ip, 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024,
+                        range_bytes=max_len - local,
+                    )
                     try:
                         for data in r.iter_bytes(chunk_sz):
                             if abort.is_set() or not self._wait_if_paused():
