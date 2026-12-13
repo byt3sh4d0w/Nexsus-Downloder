@@ -1223,6 +1223,7 @@ class MainWindow(QMainWindow):
                     badge.setToolTip(tip)
                     badge.setAccessibleName(tip)
             self._update_network_action(r, info)
+        table.queue_fit()
         self.update_metrics(refresh_networks=True)
 
     def _update_network_action(self, row, info):

@@ -1,7 +1,7 @@
 """Tables that fit the window (Networks, History): columns are sized from the font, the low-priority flex column ("Used" /
 "Location") shrinks first, then the DROP_ORDER columns disappear. The key columns (name, address, status, Action button) are never
 hidden or clipped. A horizontal scrollbar only appears when even that cannot fit (very large fonts / tiny windows)."""
-from PySide6.QtCore import QEvent, QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import QHeaderView, QPushButton, QStyledItemDelegate, QTableWidget, QWidget
 from .theme import STATUS_COLORS
@@ -126,6 +126,9 @@ class NetworkTable(FitTable):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setItemDelegateForColumn(C_ACT, ActionCellDelegate(self))
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self.fit)
         self._action_examples = [QPushButton(text, self) for text in ("Enable", "Disable")]
         for button, pill in zip(self._action_examples, ("off", "on")):
             button.setObjectName("netRowAction")
@@ -135,9 +138,15 @@ class NetworkTable(FitTable):
 
     def viewportEvent(self, event):
         result = super().viewportEvent(event)
-        if event.type() == QEvent.Type.Resize:
-            self.fit()
+        if event.type() == QEvent.Type.Resize and hasattr(self, "_fit_timer"):
+            self.queue_fit()
         return result
+
+    def queue_fit(self):
+        # Scrollbars can change the viewport while sections are being resized.
+        # Recheck once the viewport layout settles.
+        if not self._fit_timer.isActive():
+            self._fit_timer.start(0)
 
     def fit(self):
         if self._fitting or not hasattr(self, "_action_examples"):
@@ -150,7 +159,8 @@ class NetworkTable(FitTable):
             preferred = {**minimum, C_NET: name_pref, C_USED: used_pref}
             row_height = max(int(self.fontMetrics().height() * 2.7), StatusBadge.dimensions(self.font(), "ACTIVE").height(),
                              max(max(b.minimumHeight(), b.sizeHint().height()) for b in self._action_examples))
-            self.verticalHeader().setDefaultSectionSize(row_height)
+            if self.verticalHeader().defaultSectionSize() != row_height:
+                self.verticalHeader().setDefaultSectionSize(row_height)
             available = self.viewport().width() - 2
             hidden = set()
             for col in (C_LINK, C_SPEED, C_LAT):
@@ -164,10 +174,12 @@ class NetworkTable(FitTable):
                 used = sum(minimum)
             for col in range(len(self.HEADERS)):
                 width = minimum[col]
-                self.setColumnHidden(col, col in hidden)
+                if self.isColumnHidden(col) != (col in hidden):
+                    self.setColumnHidden(col, col in hidden)
                 if col not in hidden:
                     extra = min(preferred[col] - width, max(0, available - used))
-                    self.setColumnWidth(col, width + extra)
+                    if self.columnWidth(col) != width + extra:
+                        self.setColumnWidth(col, width + extra)
                     used += extra
         finally:
             self._fitting = False
