@@ -1,4 +1,4 @@
-# Architecture — Nexus Downloader v10.5
+# Architecture — Nexus Downloader v10.6.0
 
 ## 1. Architecture decision
 
@@ -35,7 +35,8 @@ Keep the current local desktop architecture. Do not introduce a web frontend, El
 5. Workers request ranges, validate status and response headers, write at their offsets in the staging file, and report observed bytes. Legacy resumes keep their per-range temporary files.
 6. Scheduler uses measured throughput, failures, and remaining bytes in each queued range to decide which adapter can claim it. A resumed or requeued range keeps its original ID and saved progress.
    When another measured adapter has a free worker near the end, a worker can shorten its own write boundary and enqueue the disjoint suffix if that is expected to finish sooner than either keeping or handing off the remainder. The original writer clips any subsequent response body to its new boundary before writing.
-7. The engine validates part lengths, merges through a temporary output, and atomically renames when safe.
+   The scheduler can resize a pending range before its request and reassign workers using measured rates. The configured connection limit caps the worker budget.
+7. The zero-merge path validates the completed staging file before publishing it by atomic rename. Checkpoints record split boundaries and completed bytes for recovery. Legacy part-file resumes retain the assembly path.
 8. GUI displays actual backend state/metrics and persistence records are updated.
 9. On restart, in-progress items are restored to a safe paused state and cleanup records can be retried.
 
@@ -44,6 +45,8 @@ Keep the current local desktop architecture. Do not introduce a web frontend, El
 Source-IP binding does not guarantee a specific egress interface on every OS; routing tables determine actual routing, especially on Windows. The current README explicitly states that `IP_UNICAST_IF` is not implemented. Do not claim hard NIC pinning without a platform-specific implementation and real validation.
 
 Aggregation is useful only when paths are sufficiently independent and the server/protocol supports parallel ranges. Torrent traffic uses libtorrent's networking and is outside the HTTP range scheduler. Simulated loopback benchmarks are not real hardware measurements.
+
+Short multipath responses can produce earlier throughput samples. The shared-capacity observer reports possible shared ceilings and stays advisory. Path changes can invalidate its reference, and limited evidence produces inconclusive results. Physical multi-uplink throughput and physical disk overhead remain unmeasured. Actual results depend on operating-system routing, path conditions, server limits and file size.
 
 ## 5. Persistence and migrations
 

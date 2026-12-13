@@ -1,2 +1,2 @@
-APP_VERSION = "10.5"
+APP_VERSION = "10.6.0"
 APP_NAME = "Nexus Downloader"

@@ -55,9 +55,9 @@
 
 ## Phase 3 release preparation
 
-PR #7 contains the HTTP scheduling work for the proposed v10.6.0 release.
-The development branch incorporates the v10.5.1 licensing corrections. The
-current public stable release is v10.5.1.
+PR #7 merged the HTTP scheduling work at `58f9b16`. All eight post-merge
+checks passed. The v10.6.0 candidate includes the v10.5.1 licensing
+corrections. The current published stable release is v10.5.1.
 
 Stabilization invalidates a passive capacity reference when its adapter
 leaves the worker plan. The new regression covers a quick rejoin. The
@@ -65,13 +65,11 @@ six-path follow-up retained the previous startup read size. See the
 [stabilization measurements](PERFORMANCE_BENCHMARK.md#phase-3-stabilization)
 for the performance tradeoffs and remaining diagnostic uncertainty.
 
-Before cutting v10.6.0, update `APP_VERSION` in `core/version.py` and promote
-the Unreleased changelog entry in a reviewed change. After approved changes
-merge, verify the exact release commit and full CI matrix. Prepare a
-source-only draft with GitHub's ZIP and TAR.GZ archives. Check both archives
-against the intended commit and verify the license, third-party notices,
-release notes and version. Tag creation and publication require separate
-approval. Retain the existing release tags.
+The release-preparation change sets `APP_VERSION` in `core/version.py` and
+records the v10.6.0 changelog through a protected pull request. The verified
+main commit is the source of the release tag and source-only draft. Verify
+both GitHub source archives against that tag, including the license,
+third-party notices, changelog and version. Publication requires approval.
 
 The README dashboard reads its published figures from
 [`docs/performance-data.json`](docs/performance-data.json). Update that record

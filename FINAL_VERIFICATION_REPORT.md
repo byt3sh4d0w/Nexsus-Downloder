@@ -166,3 +166,22 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
   provide the pull-request matrix. The
   [branch workflow history](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions?query=branch%3Aimprove%2Fv10.6-hybrid-adaptive-engine)
   provides the separate push matrix.
+
+## Phase 3 merge verification
+
+- PR #7 merged approved head `199be3a` into main at `58f9b16`. The two commits
+  have identical source trees. All 16 hosted checks passed on the approved
+  head across push and pull request, and all eight post-merge checks passed
+  on main. [PR #7](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7) ·
+  [Post-merge matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49107124331) ·
+  [Post-merge Ruff](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49107124263)
+- The regression baseline is 302 passing tests and zero skips. All 82
+  stabilization loopback transfers passed SHA-256. The best matched
+  optimization milestone was 95.00% mean simulated utilization and the final
+  stabilization repeat averaged 94.72%. Separate sustained profiles reached
+  approximately 99–100% through the middle of the payload. Shared-capacity
+  reports are advisory and may be inconclusive.
+- The release-preparation matrix exposed a race in the pending-range test
+  fixture. Delaying the second worker reproduced the missing split. The
+  fixture now reserves a pending range for that worker and keeps the
+  existing disjoint-range, byte-coverage and SHA-256 checks.

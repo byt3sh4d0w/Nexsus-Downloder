@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-[![Stable release v10.5.1](https://img.shields.io/badge/stable-v10.5.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.5.1) ![Stable CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Stable lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
+[![Published stable release v10.5.1](https://img.shields.io/badge/stable-v10.5.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.5.1) ![Release candidate v10.6.0](https://img.shields.io/badge/candidate-v10.6.0-3776ab) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -18,7 +18,7 @@
 
 ## About the project
 
-The current stable release is **v10.5.1**. Phase 3 targets the proposed **v10.6.0** development release and is tracked in [PR #7](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7).
+The current published release is **v10.5.1**. Phase 3 is on main and the **v10.6.0** release candidate is pending publication. [Phase 3 PR](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7)
 
 Nexus Downloader is a Python desktop application for people who download large files and want more control than a browser gives them: pausing and resuming, several connections per file, a clear queue, and a view of what each network adapter is doing. It also manages torrents in the same window.
 
@@ -32,14 +32,14 @@ Its main strengths, all present in the source:
 ## Project achievements
 
 <!-- performance-summary:start -->
-The development engine reached **95.00% mean simulated utilization** across six scenario medians, up from **92.99%** in the matched control. All **36** matched transfers passed SHA-256. The development regression suite has **302 passing tests**.
+The best matched optimization milestone reached **95.00% mean simulated utilization** across six scenario medians, up from **92.99%** in the matched control. The final stabilization repeat averaged **94.72%**. Separate sustained tests reached about **99–100%** of the simulated caps through the middle of the payload.
 
-A stabilization repeat averaged **94.72%**. All **18** repeat transfers passed SHA-256. See the [benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) for the final paired results and six-path recheck.
+All **36** transfers in the original matched comparison and **82/82** subsequent stabilization transfers passed SHA-256. Phase 3 passed **302 regression tests** with zero skips and **16 hosted checks** across its push and pull-request workflows. [Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#phase-3-stabilization-for-pr-7)
 <!-- performance-summary:end -->
 
-- Sustained tests reached about **99–100%** of the simulated caps through the middle of the payload. Physical multi-network performance remains unmeasured.
-- Development CI runs eight checks each on push and pull request across Windows, Linux and macOS. [PR #7 checks](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7/checks)
-- The development engine combines adaptive scheduling, active range splitting and connection allocation with direct positional writes and recoverable checkpoints.
+- The HTTP engine splits active ranges, sizes pending ranges before requests, samples short responses earlier, and reallocates workers within the configured connection budget.
+- Zero-merge positional writes and recoverable checkpoints protect resumable downloads. Shared-capacity diagnostics are advisory and may be inconclusive.
+- Physical multi-uplink throughput and physical disk overhead remain unmeasured. Results depend on the network, server limits, OS routing and file size.
 - The stable release ships Python source for Windows, Linux and macOS. The original application code is available under the MIT license.
 
 ## Features
@@ -54,7 +54,7 @@ A stabilization repeat averaged **94.72%**. All **18** repeat transfers passed S
 - Real file name taken from `Content-Disposition` or the URL; `Content-MD5` verified when the server sends it.
 
 **Multi-connection downloading**
-- For servers that support byte ranges, workers fetch 384 KiB–16 MiB ranges from a shared queue and write them at their offsets in a staging file. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
+- For servers that support byte ranges, workers draw from a shared queue and write at their offsets in a staging file. The planner uses 384 KiB–16 MiB chunks, which workers can subdivide. Nexus checks the file before publishing it and can still resume older downloads stored as separate part files.
 - If a server's range answers cannot be trusted, the download falls back to one sequential stream. The engine validates `206` and `Content-Range` and sends `If-Range` when it has a remote validator to avoid mixing file versions.
 
 **Multi-network**
@@ -79,7 +79,7 @@ A stabilization repeat averaged **94.72%**. All **18** repeat transfers passed S
 
 ### Feature comparison
 
-| Capability | Typical browser downloader | Nexus Downloader v10.5 |
+| Capability | Typical browser downloader | Nexus Downloader |
 |---|---|---|
 | Multi-connection byte-range transfer | Single stream | Up to 32 workers, shared range queue, zero-merge positional `.part` writes |
 | Multi-network aggregation | Single OS default route | Optional per-adapter source-IP binding with adaptive scheduler |
