@@ -2,13 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [Unreleased] — Proposed v10.6.0
+## [10.6.0]
 
-- Bound HTTP worker allocation by the configured connection limit and rebalance using measured throughput.
-- Reassign slow tails to spare workers and split active or pending ranges with disjoint positional writes and recoverable checkpoints.
-- Use early reads on short multipath responses to estimate throughput sooner. The matched Linux simulator comparison reached 95.00% mean utilization.
-- Report possible shared transfer ceilings from sustained passive observations. Discard the solo reference when its adapter leaves the plan.
-- Add a reproducible README dashboard with benchmark provenance and measured overhead.
+- Rebalance HTTP workers across eligible adapters within the configured connection budget.
+- Reassign slow tails to spare workers, split active ranges without overlapping writes, and size pending ranges before issuing requests.
+- Sample short multipath responses earlier to improve startup estimates and reduce idle time.
+- Preserve zero-merge positional writes and recover split layouts from checkpoints after interruption. Retain support for older part files.
+- Report possible shared transfer ceilings from sustained passive observations. Discard the solo reference when its adapter leaves the plan. Reports stay advisory and may be inconclusive.
+- Add a reproducible performance dashboard. The best matched Linux loopback milestone reached 95.00% mean utilization. The final stabilization repeat averaged 94.72%, and all 82 stabilization transfers passed SHA-256.
 
 ## [10.5.1] — Licensing update
 

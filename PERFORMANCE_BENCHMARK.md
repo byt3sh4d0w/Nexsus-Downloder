@@ -323,6 +323,16 @@ on a slower physical device.
 
 ### Phase 3 stabilization
 
+The best matched optimization milestone was 95.00% mean simulated
+utilization across six scenario medians. The final stabilization repeat
+averaged 94.72% over the same configurations. Separate sustained profiles
+reached about 99–100% of the simulated caps through the middle of the
+payload. All 82 stabilization transfers passed SHA-256 across the trials
+below, including the six diagnostic transfers. These results cover loopback.
+Physical multi-uplink throughput and physical disk overhead remain
+unmeasured. Actual utilization depends on network conditions, server
+limits, operating-system routing and file size.
+
 Three paired trials per workload compared 64 KiB with 128 KiB startup reads
 under the same short-response gate. All 12 files passed SHA-256.
 

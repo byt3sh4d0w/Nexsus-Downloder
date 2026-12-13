@@ -95,11 +95,15 @@
   ],
   "stabilization": {
     "repeat_mean": 94.72,
+    "verified_transfers": 82,
     "repeat_verified_transfers": 18,
     "observer_comparison_mean": [95.05, 92.49],
     "observer_comparison_verified_transfers": 36,
     "six_path_recheck_mbps": [18.93, 19.18],
-    "six_path_recheck_verified_transfers": 10
+    "six_path_recheck_verified_transfers": 10,
+    "sustained_utilization": [99, 100],
+    "push_checks": 8,
+    "pull_request_checks": 8
   },
   "regression_counts": [
     {

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1016" viewBox="0 0 960 1016" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1062" viewBox="0 0 960 1062" role="img" aria-labelledby="title desc">
 <title id="title">Nexus Downloader development performance</title>
 <desc id="desc">Linux loopback utilization history, matched throughput, individual scenario utilization, test counts and measured overhead.</desc>
-<rect width="960" height="1016" rx="18" fill="#101a2b"/>
+<rect width="960" height="1062" rx="18" fill="#101a2b"/>
 <text x="30" y="47" font-family="system-ui, sans-serif" font-size="26" fill="#e4edf8">Development performance</text>
 <text x="30" y="73" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Arch Linux, Python 3.13.18. Matched loopback trials, three per scenario and build.</text>
 <text x="30" y="111" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Utilization history</text>
@@ -24,79 +24,84 @@
 <text x="30" y="274" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Short-response sampling</text>
 <rect x="234" y="265" width="437.0" height="9" rx="3" fill="#64d9c7"/>
 <text x="726" y="274" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">95.00%</text>
-<text x="30" y="306" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Targets • 95% achieved / 97% optimization goal</text>
-<text x="30" y="352" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Matched throughput</text>
-<text x="30" y="374" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Control → development, MB/s</text>
-<text x="516" y="352" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Development utilization</text>
-<text x="516" y="374" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Shared scenario uses its 4 MB/s ceiling</text>
-<text x="30" y="402" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 1</text>
-<rect x="129" y="387" width="34.4" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="399" width="37.5" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="402" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">7.85 → 8.57</text>
-<text x="516" y="402" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 1</text>
-<rect x="616" y="393" width="223.6" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="402" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">95.2%</text>
-<text x="30" y="435" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Six paths</text>
-<rect x="129" y="420" width="80.2" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="432" width="83.9" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="435" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">18.32 → 19.18</text>
-<text x="516" y="435" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Six paths</text>
-<rect x="616" y="426" width="214.6" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="435" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">91.3%</text>
-<text x="30" y="468" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">4 + 4</text>
-<rect x="129" y="453" width="33.7" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="465" width="33.7" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="468" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">7.69 → 7.70</text>
-<text x="516" y="468" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">4 + 4</text>
-<rect x="616" y="459" width="226.2" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="468" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">96.2%</text>
-<text x="30" y="501" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 4 + 2</text>
-<rect x="129" y="486" width="58.3" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="498" width="58.5" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="501" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">13.33 → 13.36</text>
-<text x="516" y="501" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 4 + 2</text>
-<rect x="616" y="492" width="224.2" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="501" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">95.4%</text>
-<text x="30" y="534" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">40 + 5</text>
-<rect x="129" y="519" width="185.9" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="531" width="186.0" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="534" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">42.47 → 42.50</text>
-<text x="516" y="534" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">40 + 5</text>
-<rect x="616" y="525" width="221.9" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="534" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">94.4%</text>
-<text x="30" y="567" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Shared 4</text>
-<rect x="129" y="552" width="17.1" height="9" rx="3" fill="#8294ad"/>
-<rect x="129" y="564" width="17.1" height="9" rx="3" fill="#64d9c7"/>
-<text x="325" y="567" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">3.91 → 3.90</text>
-<text x="516" y="567" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Shared 4</text>
-<rect x="616" y="558" width="228.9" height="9" rx="3" fill="#82a8ff"/>
-<text x="864" y="567" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">97.4%</text>
-<text x="30" y="631" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Verified regression counts</text>
-<text x="30" y="661" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Stable v10.5</text>
-<rect x="234" y="652" width="417.4" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="661" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">274</text>
-<text x="30" y="685" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Tail scheduling</text>
-<rect x="234" y="676" width="435.6" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="685" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">286</text>
-<text x="30" y="709" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Adaptive allocation</text>
-<rect x="234" y="700" width="440.2" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="709" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">289</text>
-<text x="30" y="733" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Range sizing</text>
-<rect x="234" y="724" width="457.0" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="733" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">300</text>
-<text x="30" y="757" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Startup sampling</text>
-<rect x="234" y="748" width="458.5" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="757" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">301</text>
-<text x="30" y="781" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Phase 3 stabilization</text>
-<rect x="234" y="772" width="460.0" height="9" rx="3" fill="#64d9c7"/>
-<text x="726" y="781" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">302</text>
-<text x="30" y="830" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Six-path resource comparison</text>
-<text x="30" y="855" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Control → development</text>
-<text x="30" y="885" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">CPU time, s</text>
-<text x="300" y="885" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">0.559 → 0.607</text>
-<text x="30" y="909" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Write-call wall time, ms</text>
-<text x="300" y="909" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">33.5 → 46.5</text>
-<text x="30" y="933" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Sustained peak RSS, MiB</text>
-<text x="300" y="933" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">275.7 → 275.8</text>
-<text x="30" y="983" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Loopback measurements. CPU and RSS include the simulator.</text>
+<text x="30" y="297" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Final stabilization</text>
+<rect x="234" y="288" width="435.7" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="297" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">94.72%</text>
+<text x="30" y="329" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Targets • 95% achieved / 97% optimization goal</text>
+<text x="516" y="329" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">99–100% of simulated caps in sustained profiles</text>
+<text x="30" y="375" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Matched throughput</text>
+<text x="30" y="397" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Control → development, MB/s</text>
+<text x="516" y="375" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Development utilization</text>
+<text x="516" y="397" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Shared scenario uses its 4 MB/s ceiling</text>
+<text x="30" y="425" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 1</text>
+<rect x="129" y="410" width="34.4" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="422" width="37.5" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="425" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">7.85 → 8.57</text>
+<text x="516" y="425" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 1</text>
+<rect x="616" y="416" width="223.6" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="425" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">95.2%</text>
+<text x="30" y="458" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Six paths</text>
+<rect x="129" y="443" width="80.2" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="455" width="83.9" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="458" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">18.32 → 19.18</text>
+<text x="516" y="458" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Six paths</text>
+<rect x="616" y="449" width="214.6" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="458" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">91.3%</text>
+<text x="30" y="491" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">4 + 4</text>
+<rect x="129" y="476" width="33.7" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="488" width="33.7" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="491" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">7.69 → 7.70</text>
+<text x="516" y="491" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">4 + 4</text>
+<rect x="616" y="482" width="226.2" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="491" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">96.2%</text>
+<text x="30" y="524" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 4 + 2</text>
+<rect x="129" y="509" width="58.3" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="521" width="58.5" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="524" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">13.33 → 13.36</text>
+<text x="516" y="524" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">8 + 4 + 2</text>
+<rect x="616" y="515" width="224.2" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="524" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">95.4%</text>
+<text x="30" y="557" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">40 + 5</text>
+<rect x="129" y="542" width="185.9" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="554" width="186.0" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="557" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">42.47 → 42.50</text>
+<text x="516" y="557" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">40 + 5</text>
+<rect x="616" y="548" width="221.9" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="557" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">94.4%</text>
+<text x="30" y="590" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Shared 4</text>
+<rect x="129" y="575" width="17.1" height="9" rx="3" fill="#8294ad"/>
+<rect x="129" y="587" width="17.1" height="9" rx="3" fill="#64d9c7"/>
+<text x="325" y="590" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">3.91 → 3.90</text>
+<text x="516" y="590" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Shared 4</text>
+<rect x="616" y="581" width="228.9" height="9" rx="3" fill="#82a8ff"/>
+<text x="864" y="590" font-family="system-ui, sans-serif" font-size="13" fill="#e4edf8">97.4%</text>
+<text x="30" y="654" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Verified regression counts</text>
+<text x="30" y="684" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Stable v10.5</text>
+<rect x="234" y="675" width="417.4" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="684" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">274</text>
+<text x="30" y="708" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Tail scheduling</text>
+<rect x="234" y="699" width="435.6" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="708" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">286</text>
+<text x="30" y="732" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Adaptive allocation</text>
+<rect x="234" y="723" width="440.2" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="732" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">289</text>
+<text x="30" y="756" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Range sizing</text>
+<rect x="234" y="747" width="457.0" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="756" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">300</text>
+<text x="30" y="780" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Startup sampling</text>
+<rect x="234" y="771" width="458.5" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="780" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">301</text>
+<text x="30" y="804" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Phase 3 stabilization</text>
+<rect x="234" y="795" width="460.0" height="9" rx="3" fill="#64d9c7"/>
+<text x="726" y="804" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">302</text>
+<text x="30" y="853" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Six-path resource comparison</text>
+<text x="30" y="878" font-family="system-ui, sans-serif" font-size="13" fill="#a9bbd6">Control → development</text>
+<text x="30" y="908" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">CPU time, s</text>
+<text x="300" y="908" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">0.559 → 0.607</text>
+<text x="30" y="932" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Write-call wall time, ms</text>
+<text x="300" y="932" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">33.5 → 46.5</text>
+<text x="30" y="956" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Sustained peak RSS, MiB</text>
+<text x="300" y="956" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">275.7 → 275.8</text>
+<text x="30" y="1006" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">82/82 stabilization transfers passed SHA-256   •   16 hosted checks passed</text>
+<text x="30" y="1029" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Loopback measurements. CPU and RSS include the simulator.</text>
 </svg>

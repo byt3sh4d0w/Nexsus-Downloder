@@ -13,14 +13,15 @@ MARKER = r"(<!-- performance-summary:start -->\n).*?(\n<!-- performance-summary:
 
 
 def render(data):
-    history = data["history"]
+    stabilization = data["stabilization"]
+    history = [*data["history"], {"label": "Final stabilization", "utilization": stabilization["repeat_mean"]}]
     cases = data["comparison"]["cases"]
     counts = data["regression_counts"]
     target_y = 168 + 23 * len(history)
     scenarios_y = target_y + 46
     tests_y = scenarios_y + 81 + 33 * len(cases)
     resources_y = tests_y + 55 + 24 * len(counts)
-    height = resources_y + 186
+    height = resources_y + 209
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{height}" viewBox="0 0 960 {height}" role="img" aria-labelledby="title desc">',
              '<title id="title">Nexus Downloader development performance</title>',
              '<desc id="desc">Linux loopback utilization history, matched throughput, individual scenario utilization, test counts and measured overhead.</desc>',
@@ -40,7 +41,9 @@ def render(data):
         text(30, y, row["label"], 14)
         bar(234, y-9, row["utilization"]*4.6, "#64d9c7")
         text(726, y, f'{row["utilization"]:.2f}%', 14)
+    sustained_low, sustained_high = stabilization["sustained_utilization"]
     text(30, target_y, f'Targets • {data["targets"][0]}% achieved / {data["targets"][1]}% optimization goal', 14, "#a9bbd6")
+    text(516, target_y, f"{sustained_low}–{sustained_high}% of simulated caps in sustained profiles", 14, "#a9bbd6")
 
     top_speed = max(value for case in cases for value in case["mbps"])
     text(30, scenarios_y, "Matched throughput", 19)
@@ -76,6 +79,9 @@ def render(data):
         text(30, y, title, 14)
         a, b = data["overhead"][key]
         text(300, y, f"{a:{fmt}} → {b:{fmt}}", 14)
+    verified = stabilization["verified_transfers"]
+    checks = stabilization["push_checks"] + stabilization["pull_request_checks"]
+    text(30, height - 56, f"{verified}/{verified} stabilization transfers passed SHA-256   •   {checks} hosted checks passed", 14, "#a9bbd6")
     text(30, height - 33, "Loopback measurements. CPU and RSS include the simulator.", 14, "#a9bbd6")
     return "\n".join([*parts, "</svg>", ""])
 
@@ -84,14 +90,18 @@ def render_readme(data, document):
     comparison = data["comparison"]
     count = data["regression_counts"][-1]["count"]
     stabilization = data["stabilization"]
+    sustained_low, sustained_high = stabilization["sustained_utilization"]
+    verified = stabilization["verified_transfers"]
+    push, pr = stabilization["push_checks"], stabilization["pull_request_checks"]
     summary = (
-        f'The development engine reached **{comparison["mean_candidate"]:.2f}% mean simulated utilization** '
+        f'The best matched optimization milestone reached **{comparison["mean_candidate"]:.2f}% mean simulated utilization** '
         f'across six scenario medians, up from **{comparison["mean_control"]:.2f}%** in the matched control. '
-        f'All **{comparison["verified_transfers"]}** matched transfers passed SHA-256. '
-        f'The development regression suite has **{count} passing tests**.\n\n'
-        f'A stabilization repeat averaged **{stabilization["repeat_mean"]:.2f}%**. '
-        f'All **{stabilization["repeat_verified_transfers"]}** repeat transfers passed SHA-256. '
-        'See the [benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) for the final paired results and six-path recheck.'
+        f'The final stabilization repeat averaged **{stabilization["repeat_mean"]:.2f}%**. Separate sustained tests reached '
+        f'about **{sustained_low}–{sustained_high}%** of the simulated caps through the middle of the payload.\n\n'
+        f'All **{comparison["verified_transfers"]}** transfers in the original matched comparison and **{verified}/{verified}** '
+        f'subsequent stabilization transfers passed SHA-256. Phase 3 passed **{count} regression tests** with zero skips '
+        f'and **{push + pr} hosted checks** across its push and pull-request workflows. '
+        '[Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#phase-3-stabilization-for-pr-7)'
     )
     rendered, replacements = re.subn(MARKER, lambda match: match[1] + summary + match[2], document, flags=re.S)
     if replacements != 1:
