@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from PySide6.QtCore import QTimer, Qt, Signal, Slot, QRect, QSize, QUrl
 from PySide6.QtGui import QColor, QCursor, QDesktopServices, QFont, QGuiApplication, QKeySequence, QPainter, QPen, QIcon, QPixmap, QShortcut
+from PySide6.QtNetwork import QNetworkInterface
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
@@ -24,7 +25,7 @@ from . import torrent_page as TP          # torrent column constants stay namesp
 from .torrent_page import TorrentPage
 from .delete_dialog import DeleteDownloadsDialog
 from .details_dialog import DownloadDetailsDialog
-from .network_table import HistoryTable, NetworkTable
+from .network_table import HistoryTable, NetworkTable, StatusBadge
 from .download_table import DownloadTable, ACTIVE_STATES, C_NAME, C_PROG, C_ELAPSED, C_ETA, R_SEARCH, row_actions
 from .icons import icon
 from . import theme
@@ -87,45 +88,13 @@ MAX_TOTAL_WORKERS = 64
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
-class StatusBadge(QWidget):
-    """Small rounded pill with a status dot, matching the app's status vocabulary."""
-
-    def __init__(self, status="QUEUED", parent=None):
-        super().__init__(parent)
-        self.status = str(status or "QUEUED").upper()
-        self.setMinimumHeight(26)
-
-    def set_status(self, status):
-        self.status = str(status or "QUEUED").upper()
-        self.update()
-        self.updateGeometry()
-
-    def sizeHint(self):
-        fm = self.fontMetrics()
-        w = fm.horizontalAdvance(self.status.title()) + 40
-        return QSize(max(w, 78), 24)
-
-    def paintEvent(self, _event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        color = QColor(STATUS_COLORS.get(self.status, "#8b929c"))
-        bg = QColor(color); bg.setAlpha(32)
-        h = min(self.height() - 4, 22)
-        text = self.status.title()
-        w = self.fontMetrics().horizontalAdvance(text) + 26
-        rect = QRect(4, (self.height() - h) // 2, w, h)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(bg)
-        p.drawRoundedRect(rect, h / 2, h / 2)
-        dot_d = 6
-        dot_rect = QRect(rect.left() + 9, rect.center().y() - dot_d // 2, dot_d, dot_d)
-        p.setBrush(color)
-        p.drawEllipse(dot_rect)
-        p.setPen(color)
-        font = p.font(); font.setBold(True); font.setPointSize(max(8, font.pointSize() - 1)); p.setFont(font)
-        text_rect = QRect(dot_rect.right() + 7, rect.top(), rect.right() - dot_rect.right() - 5, rect.height())
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
-        p.end()
+def _native_interface_types():
+    types = {}
+    for interface in QNetworkInterface.allInterfaces():
+        kind = interface.type().name
+        types[interface.name()] = kind
+        types[interface.humanReadableName()] = kind
+    return types
 
 
 class FlowProgressBar(QWidget):
@@ -287,7 +256,7 @@ class MainWindow(QMainWindow):
         self.db = Database()
         self.jobs = {}
         self.job_meta = {}
-        self.net = NetworkMonitor()
+        self.net = NetworkMonitor(interface_types=_native_interface_types)
         self.net_rows = {}
         self.torrent_manager = None
         self.torrent_meta = {}
@@ -483,8 +452,15 @@ class MainWindow(QMainWindow):
             head.addWidget(b)
         self.net_refresh_btn, self.net_test_btn = self.net_buttons[0], self.net_buttons[1]
         layout.addLayout(head)
-        desc = QLabel("Loopback interfaces are hidden. Network speed shows interface receive traffic, while download speed in Downloads shows Nexus transfer speed.")
-        desc.setObjectName("muted"); desc.setWordWrap(True); layout.addWidget(desc)
+        desc = QLabel("Speed shows interface receive traffic. Internet status is based on a source-bound probe.")
+        desc.setObjectName("muted"); desc.setWordWrap(True)
+        options = QHBoxLayout()
+        options.addWidget(desc, 1)
+        self.net_show_all = QCheckBox("Show all adapters")
+        self.net_show_all.setToolTip("Include disconnected, loopback and virtual interfaces for diagnostics.")
+        self.net_show_all.toggled.connect(self._refresh_network_display)
+        options.addWidget(self.net_show_all)
+        layout.addLayout(options)
         self.network_mode_label = QLabel("Combined multi-network: checking adapters…")
         self.network_mode_label.setObjectName("networkMode"); self.network_mode_label.setWordWrap(True)
         layout.addWidget(self.network_mode_label)
@@ -948,7 +924,8 @@ class MainWindow(QMainWindow):
         values = []
         for info in self.net_rows.values():
             ip = str(getattr(info, "ip", "") or "").strip()
-            if ip and is_combinable(getattr(info, "name", "")) and bool(getattr(info, "enabled", True)) and str(getattr(info, "internet", "")).upper() == "ONLINE" and str(getattr(info, "state", "")).upper() == "ACTIVE":
+            if (ip and info.visible_by_default and info.enabled and info.state == "ACTIVE"
+                    and is_combinable(info.name) and (info.internet == "ONLINE" or info.recently_online)):
                 if ip not in values:
                     values.append(ip)
         return values
@@ -1021,7 +998,7 @@ class MainWindow(QMainWindow):
         if widget.text() != text:
             widget.setText(text)
 
-    def update_metrics(self):
+    def update_metrics(self, refresh_networks=False):
         active = sum(1 for j in self.jobs.values() if j.info.status == "DOWNLOADING")
         counts = self.db.counts()
         speed = sum(j.info.speed for j in self.jobs.values() if j.info.status == "DOWNLOADING")
@@ -1035,14 +1012,13 @@ class MainWindow(QMainWindow):
             n = total if group is None else sum(counts.get(g, 0) for g in group)
             self._set_text_if_changed(self.chips[key], f"{label}  {n}" if n else label)
         n_net = len(self._combined_network_ips())
+        shown = len(self._visible_networks())
         if not bool(self.settings.get("multi_network", True)):
             net = "Multi-network off"
-        elif n_net > 1:
-            net = f"{n_net} networks combined"
-        elif n_net == 1:
-            net = "1 network online"
-        else:
+        elif not self._initial_scan_done:
             net = "Checking networks…"
+        else:
+            net = f"{n_net} eligible · {shown} shown"
         self._set_text_if_changed(self.side_status, f"{net}\n{self.fmt_bytes(speed)}/s  ·  {active} active")
         # Feed the live animated combiner: per-adapter measured throughput and the real
         # aggregate download speed. Idle/disconnected adapters are shown neutral and do
@@ -1050,7 +1026,7 @@ class MainWindow(QMainWindow):
         combiner = getattr(self, "combiner", None)
         if combiner is not None:
             torrent_rate = sum(i.download_rate for _, i in self.torrent_manager.all_status()) if self.torrent_manager else 0.0
-            if not combiner.isVisible() and speed <= 0 and torrent_rate <= 0 and combiner.total_rate <= 0 and combiner.torrent_rate <= 0:
+            if not refresh_networks and not combiner.isVisible() and speed <= 0 and torrent_rate <= 0 and combiner.total_rate <= 0 and combiner.torrent_rate <= 0:
                 return
             reports = []
             for job in self.jobs.values():
@@ -1062,15 +1038,16 @@ class MainWindow(QMainWindow):
                     pass
             per_ip, unattributed = attribute_rates(reports, speed)
             adapters = []
-            for info in self.net_rows.values():
+            for info in self._visible_networks():
                 ip = str(getattr(info, "ip", "") or "")
-                rate = per_ip.get(ip) if reports else None      # None = nothing measuring this adapter
+                rate = per_ip.get(ip) if reports and info.enabled and info.connected else None
                 adapters.append({
                     "name": str(getattr(info, "name", "") or ""),
                     "ip": ip,
                     "rate": rate,
                     "enabled": bool(getattr(info, "enabled", True)),
-                    "state": str(getattr(info, "state", "") or ""),
+                    "state": info.state,
+                    "internet": info.internet,
                     "virtual": bool(getattr(info, "virtual", False)),
                 })
             combiner.update_metrics(adapters, float(speed), torrent_rate, unattributed)
@@ -1130,16 +1107,18 @@ class MainWindow(QMainWindow):
             return                                                  # already finished (or a stale watchdog)
         self._net_manual = ""
         for b in self.net_buttons[:2]: b.setText(b.property("fullText")); b.setEnabled(True)
-        now = datetime.now().strftime("%H:%M:%S"); n = len(infos)
+        now = datetime.now().strftime("%H:%M:%S")
         if err:
             text = f"⚠ {'Refresh' if kind == 'refresh' else 'Internet test'} failed: {err}"
         elif kind == "test":
-            eligible = [i for i in infos if i.enabled and i.state != "DISCONNECTED"]
+            eligible = [i for i in infos if i.enabled and i.visible_by_default]
             bad = [i.name for i in eligible if i.internet != "ONLINE"]
             text = (f"Tested {now}: {len(eligible) - len(bad)} of {len(eligible)} adapters reached the internet"
                     + (f" · Failed: {', '.join(bad)}" if bad else "")) if eligible else f"Tested {now}: no enabled adapter to test"
         else:
-            text = f"Refreshed {now} · {n} adapter{'s' * (n != 1)} · {sum(i.internet == 'ONLINE' for i in infos)} online"
+            shown = self._visible_networks()
+            n = len(shown)
+            text = f"Refreshed {now} · {n} adapter{'s' * (n != 1)} · {sum(i.internet == 'ONLINE' for i in shown)} online"
         self._set_network_status(text); self._fit_network_header()
 
     def _fit_network_header(self):
@@ -1161,7 +1140,7 @@ class MainWindow(QMainWindow):
     def _apply_network_update(self, infos, purge, manual=False, err=""):
         try:
             if not err:
-                self._render_network_rows(infos, purge)
+                self._render_network_rows(infos)
         except Exception as e:                                       # a UI failure must not leave the buttons disabled
             if not manual:
                 raise
@@ -1170,51 +1149,110 @@ class MainWindow(QMainWindow):
             if manual:
                 self._finish_manual_scan(infos, err)
 
-    def _render_network_rows(self, infos, purge):
+    def _render_network_rows(self, infos):
         self._initial_scan_done = True
-        current = {i.ifname: i for i in infos}
-        if purge: self.net_rows = current
-        else:
-            self.net_rows.update(current)
-            for key, value in list(self.net_rows.items()):
-                if key not in current:
-                    value.internet = "DISCONNECTED"; value.state = "DISCONNECTED"; value.latency_ms = None; value.speed_bps = 0
-        self.net_table.setRowCount(0)
+        self.net_rows = {i.ifname: i for i in infos}
+        for info in infos:
+            if info.connected and not info.diagnostic_only:
+                enabled = self.net.is_enabled(info.ifname, default=info.enabled)
+                if enabled != info.enabled:
+                    self._optimistic_set_enabled(info.ifname, enabled)
+        self._refresh_network_display()
+
+    def _visible_networks(self):
+        show_all = self.net_show_all.isChecked()
+        return [info for info in self.net_rows.values() if show_all or info.visible_by_default]
+
+    def _refresh_network_display(self):
+        table = self.net_table
+        visible = {info.ifname: info for info in self._visible_networks()}
+        role = Qt.ItemDataRole.UserRole
+        for row in range(table.rowCount() - 1, -1, -1):
+            item = table.item(row, 0)
+            if item is None or item.data(role) not in visible:
+                table.removeRow(row)
+        ordered = [visible.pop(table.item(row, 0).data(role)) for row in range(table.rowCount())]
+        ordered.extend(visible.values())
+        table.setRowCount(len(ordered))
         usage = self._active_network_usage(); detail = self._active_network_detail()
         combined_count = len(self._combined_network_ips())
-        if hasattr(self, "network_mode_label"):
-            if bool(self.settings.get("multi_network", True)) and combined_count > 1:
-                self.network_mode_label.setText(f"Combined multi-network active · {combined_count} adapters reach the internet · HTTP ranges go to whichever adapter is fastest at that moment. Adapters sharing one uplink or router will not add speed (independence is not verified).")
-            elif bool(self.settings.get("multi_network", True)) and combined_count == 1:
-                self.network_mode_label.setText("Combined multi-network ready · only one verified adapter is online right now")
-            else:
-                self.network_mode_label.setText("Multi-network aggregation is off · Windows routing is used")
-        for ifname, info in self.net_rows.items():
-            r = self.net_table.rowCount(); self.net_table.insertRow(r)
+        if not self.settings.get("multi_network", True):
+            mode = "Multi-network aggregation is off · system routing is used"
+        elif combined_count > 1:
+            mode = f"Combined multi-network ready · {combined_count} eligible adapters · independent uplinks are unverified"
+        elif combined_count == 1:
+            mode = "Combined multi-network ready · one eligible adapter"
+        else:
+            mode = "Combined multi-network · waiting for an eligible adapter"
+        self._set_text_if_changed(self.network_mode_label, mode)
+        for r, info in enumerate(ordered):
             used = usage.get(str(getattr(info, "ip", "") or ""), 0)
             rate, susp, err = detail.get(str(getattr(info, "ip", "") or ""), (0.0, False, ""))
             used_text = ("Suspended · retrying" if susp else f"YES · {self.fmt_bytes(rate)}/s · {used} ranges") if used or susp else "—"
-            vals = [info.name + (" (virtual · not auto-used)" if getattr(info, "virtual", False) else ""), info.ip, f"{info.link_mbps:.0f} Mbps" if info.link_mbps else "Unknown", None, f"{info.latency_ms:.0f} ms" if info.latency_ms is not None else "—", self.fmt_bytes(info.speed_bps) + "/s", used_text, None, ""]
+            name = info.name + (f" ({info.ifname})" if info.name != info.ifname else "")
+            if info.virtual:
+                name += " (virtual)"
+            vals = [name, info.ip or "—", f"{info.link_mbps:.0f} Mbps" if info.link_mbps else "Unknown",
+                    "", f"{info.latency_ms:.0f} ms" if info.latency_ms is not None else "—",
+                    self.fmt_bytes(info.speed_bps) + "/s", used_text, "", ""]
+            summary = (f"{name}\nLocal IP: {vals[1]} · Link: {vals[2]} · Internet: {info.internet.title()}"
+                       f"\nLatency: {vals[4]} · Speed: {vals[5]} · Used: {used_text} · State: {info.state.title()}")
+            tooltips = {0: summary, 6: err if err and not rate else used_text}
             for c, v in enumerate(vals):
-                if v is None: continue
-                cell = QTableWidgetItem(str(v)); cell.setToolTip(str(v)); self.net_table.setItem(r, c, cell)       # elided text stays readable
-            self.net_table.item(r, 0).setToolTip(f"{vals[0]} · link {vals[2]}")
-            self.net_table.setItem(r, 3, QTableWidgetItem(""))
-            self.net_table.setCellWidget(r, 3, StatusBadge(info.internet))
-            if err and not rate:
-                self.net_table.item(r, 6).setToolTip(err)
-            self.net_table.setItem(r, 7, QTableWidgetItem(""))
-            self.net_table.setCellWidget(r, 7, StatusBadge(info.state))
-            if info.state != "DISCONNECTED":
-                b = QPushButton("Disable" if info.enabled else "Enable")
-                b.setObjectName("netRowAction")
-                b.setMinimumSize(76, 30)
-                b.setProperty("ifname", ifname)
-                b.setProperty("pill", "on" if info.enabled else "off")
-                b.clicked.connect(self._toggle_network)
-                cell = QWidget(); cell.setObjectName("cellWrap"); cell.setStyleSheet("#cellWrap { background: transparent; }"); lay = QHBoxLayout(cell); lay.setContentsMargins(4, 0, 4, 0); lay.addWidget(b)      # padding: the pill is never cut by the cell edge
-                self.net_table.setCellWidget(r, 8, cell)
-        self.net_table.fit()
+                item = table.item(r, c)
+                if item is None:
+                    item = QTableWidgetItem()
+                    table.setItem(r, c, item)
+                self._set_text_if_changed(item, v)
+                tooltip = tooltips.get(c, v)
+                if item.toolTip() != tooltip:
+                    item.setToolTip(tooltip)
+            item = table.item(r, 0)
+            if item.data(role) != info.ifname:
+                item.setData(role, info.ifname)
+            for col, status in ((3, info.internet), (7, info.state)):
+                badge = table.cellWidget(r, col)
+                if badge is None:
+                    badge = StatusBadge(status)
+                    table.setCellWidget(r, col, badge)
+                elif badge.status != status:
+                    badge.set_status(status)
+                tip = ("Neither source-bound probe succeeded; internet reachability is unverified."
+                       if status == "UNVERIFIED" else status.title())
+                if badge.toolTip() != tip:
+                    badge.setToolTip(tip)
+                    badge.setAccessibleName(tip)
+            self._update_network_action(r, info)
+        self.update_metrics(refresh_networks=True)
+
+    def _update_network_action(self, row, info):
+        table = self.net_table
+        cell = table.cellWidget(row, 8)
+        if not info.connected or info.state == "DISCONNECTED" or info.diagnostic_only:
+            if cell is not None:
+                table.removeCellWidget(row, 8)
+            return
+        if cell is None:
+            cell = QWidget()
+            cell.setObjectName("cellWrap")
+            cell.setStyleSheet("#cellWrap { background: transparent; }")
+            button = QPushButton(cell)
+            button.setObjectName("netRowAction")
+            button.setMinimumSize(76, 30)
+            button.setProperty("ifname", info.ifname)
+            button.clicked.connect(self._toggle_network)
+            layout = QHBoxLayout(cell)
+            layout.setContentsMargins(4, 0, 4, 0)
+            layout.addWidget(button)
+            table.setCellWidget(row, 8, cell)
+        else:
+            button = cell.findChild(QPushButton)
+        self._set_text_if_changed(button, "Disable" if info.enabled else "Enable")
+        pill = "on" if info.enabled else "off"
+        if button.property("pill") != pill:
+            button.setProperty("pill", pill)
+            button.style().unpolish(button)
+            button.style().polish(button)
 
     def _optimistic_set_enabled(self, ifname, value):
         info = self.net_rows.get(ifname)
@@ -1222,18 +1260,20 @@ class MainWindow(QMainWindow):
             return
         info.enabled = value
         if not value:
-            info.internet = "DISABLED"; info.state = "DISABLED"
+            info.internet = "DISABLED"; info.state = "DISABLED"; info.probe_valid_until = 0.0
+        elif info.connected:
+            info.internet = "UNKNOWN"; info.state = "ACTIVE"
 
     def enable_all_online(self):
-        for info in self.net_rows.values():
-            if info.state != "DISCONNECTED":
+        for info in self._visible_networks():
+            if info.connected and not info.diagnostic_only and info.visible_by_default:
                 self.net.set_enabled(info.ifname, True)
                 self._optimistic_set_enabled(info.ifname, True)
         self._apply_network_update(list(self.net_rows.values()), False)
         self.refresh_networks(False)
 
     def disable_all_online(self):
-        for info in self.net_rows.values():
+        for info in self._visible_networks():
             if info.internet == "ONLINE" or info.state == "ACTIVE":
                 self.net.set_enabled(info.ifname, False)
                 self._optimistic_set_enabled(info.ifname, False)

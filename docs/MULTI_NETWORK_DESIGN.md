@@ -21,6 +21,20 @@ For HTTP/HTTPS downloads the engine opens several byte-range requests using the 
 - Circuit breaker: SUSPEND_AFTER=2 consecutive failures -> exponential cooldown (3 s to 20 s cap). MAX_ATTEMPTS=6 failures of one range fails the whole download.
 - The coordinator checks for newly available adapters every ADAPTER_REFRESH=0.5 s. Virtual adapters are excluded by default.
 
+## Adapter discovery and reachability
+
+The Networks page uses OS adapter state and addresses, Qt-provided interface
+types where available, and Linux carrier and device metadata. Connected,
+usable IPv4 interfaces remain visible when disabled inside Nexus. **Show all
+adapters** exposes inactive, IPv6-only and virtual interfaces for inspection.
+Loopback and infrastructure-only devices have no aggregation controls.
+
+Source-bound TCP probes try two endpoints. **Unverified** means neither
+endpoint could be reached from that source during the scan. It leaves the OS
+link state and receive counters intact. A recent successful result keeps a
+connected, enabled adapter eligible for 20 seconds. Loss of carrier, loss of
+its usable IPv4 address or an in-app disable removes eligibility.
+
 ## 3. Binding and protocol correctness
 - Binding uses the adapter's IPv4 source address via httpx.HTTPTransport(local_address=ip).
 - The app compares the TCP socket's local address to the requested address (_AdapterMismatch). Physical egress requires separate measurement.

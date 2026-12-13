@@ -3,12 +3,16 @@ import socket
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from ipaddress import IPv4Address
+from pathlib import Path
+import sys
 from typing import Callable, Optional
 import psutil
 
-TEST_HOST = "https://www.gstatic.com/generate_204"
-TEST_TIMEOUT = 4.0
+PROBE_HOSTS = ("www.gstatic.com", "www.cloudflare.com")
+PROBE_TIMEOUT = 2.0
+PROBE_GRACE_SECONDS = 20
 
 def is_combinable(name: str) -> bool:
     """True for adapters eligible for multi-network download aggregation.
@@ -66,10 +70,63 @@ class NetworkInfo:
     enabled: bool = True
     state: str = "ACTIVE"
     virtual: bool = False
+    connected: bool = True
+    diagnostic_only: bool = False
+    probe_valid_until: float = 0.0
+
+    @property
+    def recently_online(self):
+        return time.perf_counter() < self.probe_valid_until
+
+    @property
+    def visible_by_default(self):
+        return (self.connected and self.state != "DISCONNECTED" and not self.diagnostic_only
+                and (not self.virtual or self.enabled))
+
+
+def _usable_ipv4(addresses):
+    for address in addresses:
+        if address.family != socket.AF_INET:
+            continue
+        try:
+            ip = IPv4Address(address.address)
+        except ValueError:
+            continue
+        if not (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast):
+            return str(ip)
+    return ""
+
+
+@dataclass(frozen=True)
+class _LinuxLink:
+    carrier: str = ""
+    operstate: str = ""
+    physical: bool = False
+    virtual: bool = False
+    bridge: bool = False
+    wireless: bool = False
+
+
+def _linux_link(ifname):
+    if sys.platform != "linux" or Path(ifname).name != ifname:
+        return _LinuxLink()
+    path = Path("/sys/class/net") / ifname
+
+    def read(entry):
+        try:
+            return (path / entry).read_text().strip()
+        except OSError:
+            return ""
+
+    return _LinuxLink(read("carrier"), read("operstate"), (path / "device").exists(),
+                      path.exists() and "virtual" in path.resolve().parts, (path / "bridge").is_dir(),
+                      (path / "wireless").is_dir() or (path / "phy80211").exists())
 
 class NetworkMonitor:
-    def __init__(self, callback: Optional[Callable] = None):
+    def __init__(self, callback: Optional[Callable] = None,
+                 interface_types: Optional[Callable[[], dict[str, str]]] = None):
         self.callback = callback
+        self._interface_types = interface_types
         self.running = False
         self.thread = None
         self.enabled = {}
@@ -78,6 +135,7 @@ class NetworkMonitor:
         self._wake = threading.Event()
         self._traffic_prev = {}
         self._traffic_time = None
+        self._probe_success = {}
 
     def _classify(self, name):
         n = name.lower()
@@ -89,57 +147,70 @@ class NetworkMonitor:
             return name
         return name
 
-    def snapshot(self):
+    def snapshot(self, include_all=False):
         stats = psutil.net_if_stats()
         addrs = psutil.net_if_addrs()
+        types = self._interface_types() if self._interface_types else {}
         out = []
-        for ifname, st in stats.items():
-            # Loopback is a software-only local interface (typically 127.0.0.1),
-            # not a usable Internet connection for Nexus downloads.
-            lname = ifname.lower()
-            if ("loopback" in lname or lname in {"lo", "lo0"}):
+        names = dict.fromkeys([*stats, *addrs]) if include_all else stats
+        for ifname in names:
+            st = stats.get(ifname)
+            addresses = addrs.get(ifname, ())
+            flags = set((getattr(st, "flags", "") or "").lower().split(","))
+            link = _linux_link(ifname)
+            hardware_type = types.get(ifname, "Unknown")
+            ipv4 = _usable_ipv4(addresses)
+            loopback = hardware_type == "Loopback" or "loopback" in flags or any(
+                a.family == socket.AF_INET and a.address.startswith("127.") for a in addresses
+            )
+            tunnel = hardware_type in {"Ppp", "Slip"} or bool(flags & {"pointopoint", "point-to-point"})
+            host_virtual = link.virtual or hardware_type == "Virtual"
+            diagnostic_only = loopback or has_vm_mac(addresses) or link.bridge or (host_virtual and not tunnel)
+            known_physical = link.physical or hardware_type in {"Wifi", "Ethernet"}
+            virtual = diagnostic_only or tunnel or (not known_physical and is_virtual(ifname))
+            connected = bool(st and st.isup and ipv4 and link.carrier != "0"
+                             and link.operstate not in {"down", "lowerlayerdown", "dormant", "notpresent"})
+            if not include_all and (not connected or diagnostic_only):
                 continue
-            if not st.isup or has_vm_mac(addrs.get(ifname)):      # hypervisor adapters are not Internet connections: never listed or probed
-                continue
-            ip = ""
-            for a in addrs.get(ifname, []):
-                if getattr(a, "family", None) == socket.AF_INET:
-                    ip = a.address
-                    break
-            if not ip:
-                continue
-            label = self._classify(ifname)
-            with self._enabled_lock:
-                if ifname not in self.enabled:
-                    self.enabled[ifname] = not is_virtual(ifname)      # virtual/VPN adapters start excluded (not independent bandwidth)
-                is_enabled = self.enabled[ifname]
+            is_enabled = False
+            if connected and not diagnostic_only:
+                with self._enabled_lock:
+                    is_enabled = self.enabled.setdefault(ifname, not virtual)
+            display_ip = ipv4 or next((a.address for a in addresses if a.family == socket.AF_INET),
+                                     next((a.address for a in addresses if a.family == socket.AF_INET6), ""))
             out.append(NetworkInfo(
-                name=label, ifname=ifname, ip=ip,
-                link_mbps=float(st.speed or 0),
-                enabled=is_enabled, virtual=is_virtual(ifname)
+                name="Wi-Fi" if link.wireless or hardware_type == "Wifi" else self._classify(ifname),
+                ifname=ifname, ip=display_ip,
+                link_mbps=max(0.0, float(getattr(st, "speed", 0) or 0)),
+                enabled=is_enabled, virtual=virtual, connected=connected and not loopback,
+                diagnostic_only=diagnostic_only,
+                state="DIAGNOSTIC" if diagnostic_only else "ACTIVE" if connected else "DISCONNECTED",
             ))
         return out
 
     def test_one(self, info: NetworkInfo):
+        if not info.connected or info.diagnostic_only:
+            info.internet = "UNKNOWN"
+            return info
         if not info.enabled:
             info.internet = "DISABLED"
             info.state = "DISABLED"
             return info
-        try:
-            # A connected adapter can still have no Internet. Bind the socket
-            # to the adapter's IPv4 address to test that particular route.
+        key = (info.ifname, info.ip)
+        for host in PROBE_HOSTS:
             start = time.perf_counter()
-            s = socket.create_connection(("www.gstatic.com", 443), timeout=TEST_TIMEOUT,
-                                         source_address=(info.ip, 0))
-            info.latency_ms = (time.perf_counter() - start) * 1000
-            s.close()
+            try:
+                with socket.create_connection((host, 443), timeout=PROBE_TIMEOUT, source_address=(info.ip, 0)):
+                    now = time.perf_counter()
+            except OSError:
+                continue
+            self._probe_success[key] = now
+            info.latency_ms = (now - start) * 1000
             info.internet = "ONLINE"
-            info.state = "ACTIVE"
-        except Exception:
-            info.internet = "NO INTERNET"
-            info.latency_ms = None
-            info.speed_bps = 0.0
-            info.state = "NO INTERNET"
+            return info
+        info.internet = "UNVERIFIED"
+        last = self._probe_success.get(key)
+        info.probe_valid_until = last + PROBE_GRACE_SECONDS if last is not None else 0.0
         return info
 
     def test_all(self):
@@ -149,7 +220,10 @@ class NetworkMonitor:
         previous_time = self._traffic_time
         dt = (now - previous_time) if previous_time is not None else 0.0
 
-        infos = self.snapshot()
+        infos = self.snapshot(include_all=True)
+        active = [info for info in infos if info.connected and info.enabled and not info.diagnostic_only]
+        eligible_keys = {(info.ifname, info.ip) for info in active}
+        self._probe_success = {key: stamp for key, stamp in self._probe_success.items() if key in eligible_keys}
         for i in infos:
             # bytes_recv is the receive/download traffic seen by this interface.
             # This is interface traffic, so it also reflects downloads performed
@@ -160,19 +234,18 @@ class NetworkMonitor:
                 if old is not None:
                     delta = max(0, int(current.bytes_recv) - int(old.bytes_recv))
                     i.speed_bps = delta / dt
-        # Probe adapters in parallel: one dead adapter costs its 4 s timeout
-        # once, not once per adapter in sequence.
-        if infos:
-            with ThreadPoolExecutor(max_workers=len(infos)) as pool:
-                result = list(pool.map(self.test_one, infos))
-        else:
-            result = []
+        for info in infos:
+            if not info.enabled:
+                self.test_one(info)
+        if active:
+            with ThreadPoolExecutor(max_workers=min(8, len(active))) as pool:
+                list(pool.map(self.test_one, active))
 
         self._traffic_prev = {k: v for k, v in counters.items()}
         self._traffic_time = now
         if self.callback:
-            self.callback(result)
-        return result
+            self.callback(infos)
+        return infos
 
     def start(self, interval=5):
         if self.running:
@@ -201,6 +274,6 @@ class NetworkMonitor:
         with self._enabled_lock:
             self.enabled[ifname] = bool(value)
 
-    def is_enabled(self, ifname):
+    def is_enabled(self, ifname, default=True):
         with self._enabled_lock:
-            return self.enabled.get(ifname, True)
+            return self.enabled.get(ifname, default)

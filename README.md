@@ -72,7 +72,7 @@ All **36** transfers in the original matched comparison and **82/82** subsequent
 - Per-download progress, speed, ETA and elapsed time, plus total speed; History page for completed downloads.
 
 **Network monitoring**
-- Networks page with per-adapter state and a throughput graph; Refresh and Test internet buttons with visible progress and results.
+- Networks page with per-adapter state, a throughput graph, and inline feedback for **Refresh** and **Test internet**. Connected, usable adapters appear by default. **Show all adapters** includes diagnostic interfaces.
 
 **Appearance and settings**
 - Dark (default), Light and System themes, accent colour, reduced motion; settings are saved in `settings.json`.
@@ -93,14 +93,14 @@ All **36** transfers in the original matched comparison and **82/82** subsequent
 |---|---|
 | <img src="docs/assets/downloads-active.png" alt="Downloads page with active downloads in the dark theme" width="420"><br>**Active downloads** | <img src="docs/assets/downloads-completed.png" alt="Downloads page after all downloads completed" width="420"><br>**Completed downloads** |
 | <img src="docs/assets/add-download-dialog.png" alt="Add Download dialog with URL, file name, folder and connections" width="420"><br>**Add Download** | <img src="docs/assets/history.png" alt="History page listing completed downloads" width="420"><br>**History** |
-| <img src="docs/assets/networks.png" alt="Networks page with one adapter, throughput graph and Refresh and Test internet buttons" width="420"><br>**Networks** (sandbox: one adapter with no route to the probe host, so it shows "No Internet") | <img src="docs/assets/torrents.png" alt="Empty Torrents page with an Add Torrent button" width="420"><br>**Torrents** (empty state) |
+| <img src="docs/assets/networks.png" alt="Networks page with multiple example adapters, complete status badges, the throughput diagram and Show all adapters" width="420"><br>**Networks** (simulated adapter fixture) | <img src="docs/assets/torrents.png" alt="Empty Torrents page with an Add Torrent button" width="420"><br>**Torrents** (empty state) |
 | <img src="docs/assets/settings.png" alt="Settings dialog, General section" width="420"><br>**Settings** | <img src="docs/assets/downloads-light.png" alt="Downloads page in the light theme" width="420"><br>**Light theme** |
 
 Short capture of three downloads running against a local test server (real application, not an edit): ![Animation of three downloads progressing and completing](docs/assets/download-demo.gif)
 
 Higher-quality version: [`docs/assets/project-demo.mp4`](docs/assets/project-demo.mp4). An interactive step-through of the download lifecycle and the trust boundaries: [`docs/visual-workflow/index.html`](docs/visual-workflow/index.html) (open it in a browser; it is a static page).
 
-All screenshots use files served from `127.0.0.1` by a throttled local test server; no real sites or downloads are shown. A torrent screenshot with live peers and a multi-adapter capture were **not** produced.
+Download screenshots use a throttled local test server. The Networks screenshot uses an adapter fixture. Physical multi-uplink operation and a torrent capture with live peers remain unverified.
 
 ## How Nexus Downloader works
 
@@ -132,8 +132,8 @@ Download workers send progress to the Qt interface. Pause suspends the transfer.
 
 ## Multi-network architecture
 
-1. **Discovery.** `core/network_monitor.py` lists adapters with `psutil`, hides loopback and recognised hypervisor adapters (by MAC prefix), and tests each enabled adapter by opening a TCP connection to `www.gstatic.com:443` from that adapter's IPv4 address.
-2. **Selection.** Adapters that are enabled, connected and online are eligible; Bluetooth is excluded; virtual adapters are off by default. With one eligible adapter a download is "single-network"; with two or more and a server that supports ranges it is "combined".
+1. **Discovery.** Nexus uses OS link state and addresses, supplements interface type with Qt metadata, and reads carrier and device data on Linux. By default it lists connected adapters with usable IPv4 addresses and includes adapters disabled in Nexus. Loopback, inactive and infrastructure-only interfaces are available under **Show all adapters**.
+2. **Selection.** Source-bound TCP probes use two endpoints. A failed probe leaves link state intact and shows **Unverified**. A briefly unverified adapter stays eligible if it passed recently. Enabled, eligible adapters can participate in HTTP aggregation. Bluetooth remains excluded, and optional virtual paths start disabled.
 3. **Binding.** Each worker's `httpx` client uses `local_address=<adapter IP>`. There is no silent fallback to the default route for a chosen adapter, and environment proxies are bypassed for these requests so they cannot collapse onto one route.
 4. **Scheduling.** `core/scheduler.py` keeps one queue of ranges. A worker may claim a range unless it would finish far later than the whole job should; an adapter that fails twice in a row is suspended with a growing cool-down; a worker hands a range back if another adapter is more than twice as fast.
 5. **Metrics.** The Combiner view shows HTTP throughput, torrent throughput and unattributed traffic separately; an adapter nobody measures shows "—", not 0.
@@ -233,7 +233,7 @@ Use `3.12` in the first command if that is the version you installed. After upda
 2. **Add a download:** click *Add Download* (`Ctrl+N`) or drop a link onto the window. The dialog suggests the real file name; choose a folder and the number of connections (e.g., `8` for multi-connection HTTP/HTTPS).
 3. **Start, pause, resume, cancel:** use the row buttons or the **⋯** menu. Downloads start automatically unless you turn that off in Settings.
 4. **Read the table:** *Progress* is completed bytes, *Speed* is Nexus's transfer rate, *ETA* is estimated from the recent rate.
-5. **Networks:** open the page, press *Refresh* (re-scan adapters) or *Test internet* (probe each enabled adapter); the result line under the buttons says what happened. *Disable* / *Enable* decides whether Nexus may use that adapter.
+5. **Networks:** press **Refresh** to re-scan or **Test internet** to probe enabled adapters. The table refreshes automatically, and **Disable** / **Enable** controls Nexus participation. Hover a shortened value for its full text. At narrow widths, the Network tooltip also shows compacted columns and the table scrolls when its minimum widths exceed the available space.
 6. **Torrents:** *Add Torrent* accepts a magnet link or a `.torrent` file; choose files and priorities before it starts.
 7. **Settings** (sidebar): General, Appearance, Downloads, Network, Torrents, Advanced.
 

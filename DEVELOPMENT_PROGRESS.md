@@ -2,6 +2,12 @@
 
 ## Current development checkpoint
 
+- The v10.6.1 Networks maintenance branch scopes changes to adapter discovery,
+  probe feedback and table layout. On the Linux investigation host, `wlo1`
+  had carrier, an IPv4 default route and a successful source-bound probe. Its
+  historical screenshot status could have reflected the previous probe's
+  single endpoint or a transient failure. The historical cause is unverified.
+  Stable v10.6.0 benchmark figures and the hybrid scheduler are unchanged.
 - The latest stable release is **v10.6.0** at `0f6b88d48feaf3967ef53d299be9105ba4646a13`.
   The protected `main` baseline for this checkpoint is `a3e22f1`, the publication-documentation merge.
   Fetch and run `git rev-parse origin/main` for the current tip after this checkpoint merges.

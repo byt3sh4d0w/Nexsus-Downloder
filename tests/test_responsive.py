@@ -6,7 +6,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
-from PySide6.QtCore import QPoint, QRect
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QTableWidget
 
 from core.network_monitor import NetworkInfo
@@ -99,6 +99,89 @@ class PageLayouts(unittest.TestCase):
             b = action_cell.findChild(QAbstractButton)
             self.assertIsNotNone(b)
             self.assertGreaterEqual(b.width(), b.sizeHint().width()); self.assertTrue(t.viewport().rect().contains(QRect(b.mapTo(t.viewport(), QPoint(0, 0)), b.size())))
+
+    def test_network_badges_and_buttons_fit_and_survive_refresh_and_window_states(self):
+        w = self.win
+        w.nav_buttons["networks"].click()
+        self.addCleanup(w.showNormal)
+        w.resize(1920, 1080)
+        rows = [NetworkInfo("A very long wireless adapter label", "wlan3", "192.168.100.250", 300, "UNVERIFIED"),
+                NetworkInfo("USB tether", "usb0", "192.168.42.129", enabled=False, state="DISABLED", internet="DISABLED")]
+        w._apply_network_update(rows, True)
+        TN.pump(0.15)
+        table = w.net_table
+        self.assertLess(table.columnWidth(0), table.viewport().width() // 3)
+        self.assertFalse(any(table.isColumnHidden(c) for c in range(9)))
+        for col, text in ((1, "192.168.100.250"), (2, "1000 Mbps"), (5, "999.9 MB/s")):
+            self.assertGreaterEqual(table.columnWidth(col), table.fontMetrics().horizontalAdvance(text) + 24)
+        badge = table.cellWidget(0, 3)
+        action = table.cellWidget(1, 8).findChild(QAbstractButton)
+        self.assertEqual(action.text(), "Enable")
+        before = [table.columnWidth(c) for c in range(9)]
+        rows[0].speed_bps = 123_456_789
+        w._apply_network_update(rows, False)
+        TN.pump(0.1)
+        self.assertEqual(before, [table.columnWidth(c) for c in range(9)])
+        self.assertIs(table.cellWidget(0, 3), badge)
+        self.assertIs(table.cellWidget(1, 8).findChild(QAbstractButton), action)
+        self.assertIn("unverified", badge.toolTip())
+        self.assertIn("192.168.100.250", table.item(0, 0).toolTip())
+        for show in (w.showMaximized, w.showMinimized, w.showNormal, w.showFullScreen, w.showNormal):
+            show()
+            TN.pump(0.1)
+            if w.isMinimized():
+                continue
+            for r in range(table.rowCount()):
+                for c in (3, 7):
+                    status = table.cellWidget(r, c)
+                    self.assertGreaterEqual(status.width(), status.sizeHint().width())
+                    self.assertGreaterEqual(status.height(), status.sizeHint().height())
+            self.assertGreaterEqual(action.width(), action.sizeHint().width())
+        original_limits = table.minimumWidth(), table.maximumWidth()
+        try:
+            table.setFixedWidth(360)
+            TN.pump(0.15)
+            self.assertGreater(table.horizontalScrollBar().maximum(), 0)
+            self.assertFalse(any(table.isColumnHidden(c) for c in range(9)))
+            table.horizontalScrollBar().setValue(table.horizontalScrollBar().maximum())
+            TN.pump(0.1)
+            self.assertTrue(table.viewport().rect().contains(QRect(action.mapTo(table.viewport(), QPoint()), action.size())))
+        finally:
+            table.setMinimumWidth(original_limits[0])
+            table.setMaximumWidth(original_limits[1])
+
+    def test_network_filters_shared_by_table_combiner_and_sidebar(self):
+        w = self.win
+        w.nav_buttons["networks"].click()
+        self.addCleanup(w.net_show_all.setChecked, False)
+        w.net_show_all.setChecked(False)
+        wifi = NetworkInfo("Wi-Fi", "wlan0", "192.168.0.1", internet="UNVERIFIED", probe_valid_until=time.perf_counter() + 20)
+        usb = NetworkInfo("USB tether", "usb0", "192.168.42.129", internet="ONLINE")
+        eth = NetworkInfo("Ethernet", "eth0", "192.168.0.2", enabled=False, state="DISABLED")
+        stale = NetworkInfo("Offline", "eth1", "192.168.0.3", connected=False, enabled=False, state="DISCONNECTED")
+        virtual = NetworkInfo("Bridge", "br0", "10.7.0.1", enabled=False, virtual=True, diagnostic_only=True)
+        rows = [wifi, usb, eth, stale, virtual]
+        w._apply_network_update(rows, True)
+        self.assertEqual(w._combined_network_ips(), [wifi.ip, usb.ip])
+        self.assertEqual([entry["ip"] for entry in w.combiner.adapters], [wifi.ip, usb.ip, eth.ip])
+        self.assertEqual(w.net_table.rowCount(), 3)
+        self.assertIn("2 eligible · 3 shown", w.side_status.text())
+        w.net_show_all.setChecked(True)
+        self.assertEqual(w.net_table.rowCount(), 5)
+        self.assertEqual(len(w.combiner.adapters), 5)
+        self.assertIn("2 eligible · 5 shown", w.side_status.text())
+        self.assertIsNone(w.net_table.cellWidget(4, 8))
+        usb.connected = False
+        usb.state = "DISCONNECTED"
+        w.net_show_all.setChecked(False)
+        w._apply_network_update(rows, False)
+        self.assertEqual(w._combined_network_ips(), [wifi.ip])
+        self.assertEqual([entry["ip"] for entry in w.combiner.adapters], [wifi.ip, eth.ip])
+        usb.connected = True
+        usb.state = "ACTIVE"
+        w._apply_network_update(rows, False)
+        self.assertEqual(w._combined_network_ips(), [wifi.ip, usb.ip])
+        self.assertEqual(w.net_table.item(2, 0).data(Qt.ItemDataRole.UserRole), "usb0")
 
     def test_header_buttons_use_short_labels_only_when_the_row_would_not_fit(self):
         w = self.win
