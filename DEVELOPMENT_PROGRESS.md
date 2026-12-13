@@ -1,11 +1,62 @@
-# Development Progress — Nexus Downloader v10.5 Autonomous Cycles
+# Development Progress — Nexus Downloader
 
-**Repository:** `C:\Users\Ayush Sharma\Videos\Backup\Nexsus-Downloder`  
-**Remote:** `https://github.com/byt3sh4d0w/Nexsus-Downloder.git`  
-**Branch:** `improve/v10.5-autonomous-cycles`  
-**Python Environment:** `.venv313\Scripts\python.exe` (Python 3.13.17, isolated)  
+## Current development checkpoint
 
----
+- The latest stable release is **v10.6.0** at `0f6b88d48feaf3967ef53d299be9105ba4646a13`.
+  The protected `main` baseline for this checkpoint is `a3e22f1`, the publication-documentation merge.
+  Fetch and run `git rev-parse origin/main` for the current tip after this checkpoint merges.
+  [Release and source archives](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
+- Phase 3 is complete. The merged `improve/v10.6-hybrid-adaptive-engine` branch was removed locally and remotely after verifying its ancestry, PR dependencies and worktree status. Phase 4 and further engine optimization require approval.
+- Open the same repository in Codex, Antigravity, OpenCode or Kilo Code. Ask the agent to read [AGENTS.md](AGENTS.md) and this checkpoint before working. Use [AGENT_WORKFLOW_PROMPTS.md](AGENT_WORKFLOW_PROMPTS.md) when task-specific guidance is needed.
+
+### Architecture and commands
+
+| Path | Responsibility |
+|---|---|
+| `main.py`, `gui/` | Application entry point and PySide6 interface |
+| `core/` | HTTP transfer engine, range scheduling, network monitoring, safety and libtorrent integration |
+| `database/` | SQLite history, schema migration and corruption recovery |
+| `tests/` | Regressions, local HTTP fixtures and adapter simulator |
+| `docs/`, `scripts/` | Design notes, performance data, graph generation and dashboard assets |
+
+The application runs from source on Python 3.12 or 3.13. Create and activate
+an isolated environment with `python -m venv .venv`, install with
+`python -m pip install -r requirements-dev.txt`, and launch with
+`python main.py`. See the [platform setup](README.md#installation) for
+`run_nexus.sh` and `run_nexus.bat`. Packaged builds remain planned.
+
+Use `python -m unittest tests.test_multinet` for focused HTTP scheduler tests
+and `python -m unittest discover -s tests -v` for the full suite. Set
+`QT_QPA_PLATFORM=offscreen` for headless runs. Use `python -m ruff check .`
+and `python -m pip check` for static and dependency checks. The hosted matrix
+runs Windows, Linux and macOS on both Python versions.
+[Contributor checks](CONTRIBUTING.md#2-run-the-checks-before-every-pull-request)
+
+### Optional skills
+
+The repository provides the shared rules and prompt library above. The
+following optional host skills were present under `~/.agents/skills/` at
+handover. Other clients can use them when their local skill catalogs expose
+the same files. The repository instructions work on their own.
+
+- `systematic-debugging/SKILL.md` and `code-review-skill/SKILL.md` for investigation and review.
+- `gravitas-python/SKILL.md` and `bd-clean-code-writing/SKILL.md` for Python and code quality.
+- `performance-optimization/SKILL.md` for approved performance work.
+
+### Verified baseline and remaining work
+
+- Release CI passed **8/8** post-merge checks and the Linux suite passed **302 tests with zero skips**. Phase 3 passed **16/16** push and pull-request checks. Both published source archives matched **119/119** tracked files at the release tag. [Verification report](FINAL_VERIFICATION_REPORT.md#v1060-publication-verification)
+- Linux loopback reached **95.00%** in the best matched milestone, **94.72%** in final stabilization and about **99–100%** through the middle of separate sustained profiles. All **82/82** stabilization transfers passed SHA-256. [Benchmark evidence](PERFORMANCE_BENCHMARK.md#phase-3-stabilization)
+- Physical multi-uplink throughput and physical disk overhead remain unmeasured. Shared-capacity diagnostics are advisory and may be inconclusive. Real throughput depends on routing, server limits, path conditions and file size. Pending work includes physical validation and packaged builds. [Roadmap](ROADMAP.md)
+
+The [agent rules](AGENTS.md) cover security, integrity, the review and repair
+cycle, and Git approvals. Update `docs/performance-data.json` when accepting
+new benchmark or verification evidence, regenerate the README summary and SVG
+with `python scripts/render_performance.py`, and run the same command with
+`--check`. Preserve the measured history and keep the release badge aligned
+with the latest published release.
+
+## Historical verification
 
 ## Cycle Summary
 
