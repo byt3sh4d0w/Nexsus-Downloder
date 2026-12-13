@@ -140,8 +140,8 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
 ## Phase 3 stabilization for PR #7
 
 - The development branch incorporates stable `main` at `a5a0c0f`, including
-  the v10.5.1 license and third-party notices. v10.5.1 remains the public
-  stable release.
+  the v10.5.1 license and third-party notices, which were current during
+  stabilization.
 - A deterministic regression covers a solo reference adapter leaving and
   quickly rejoining the worker plan. The observer invalidates its old
   reference. Scheduling, HTTP range validation, ownership, positional writes
@@ -185,3 +185,20 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
   fixture. Delaying the second worker reproduced the missing split. The
   fixture now reserves a pending range for that worker and keeps the
   existing disjoint-range, byte-coverage and SHA-256 checks.
+
+## v10.6.0 publication verification
+
+- v10.6.0 was published as the latest stable release on December 13, 2026.
+  The tag still identifies release commit `0f6b88d`. v10.5.1 remains
+  published and v10.5.0 retains its draft. [Public release](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
+- The release commit passed all eight post-merge checks. The final Linux
+  run passed 302 regression tests with zero skips. [Test matrix](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49119000080) · [Ruff](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49119000049)
+- Both GitHub-generated source archives matched 119/119 tracked files
+  byte for byte. The release page, ZIP and TAR.GZ all returned HTTP 200
+  without authentication after publication.
+
+### Personal GitHub achievements
+
+Quickdraw and Pull Shark were visible on the public profile during
+publication verification. YOLO remains unverified.
+[Public profile](https://github.com/byt3sh4d0w?tab=achievements)

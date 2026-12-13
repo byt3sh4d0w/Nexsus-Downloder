@@ -56,8 +56,8 @@
 ## Phase 3 release preparation
 
 PR #7 merged the HTTP scheduling work at `58f9b16`. All eight post-merge
-checks passed. The v10.6.0 candidate includes the v10.5.1 licensing
-corrections. The current published stable release is v10.5.1.
+checks passed. v10.6.0 includes the v10.5.1 licensing corrections and was
+published as the latest stable release on December 13, 2026.
 
 Stabilization invalidates a passive capacity reference when its adapter
 leaves the worker plan. The new regression covers a quick rejoin. The
@@ -65,15 +65,16 @@ six-path follow-up retained the previous startup read size. See the
 [stabilization measurements](PERFORMANCE_BENCHMARK.md#phase-3-stabilization)
 for the performance tradeoffs and remaining diagnostic uncertainty.
 
-The release-preparation change sets `APP_VERSION` in `core/version.py` and
-records the v10.6.0 changelog through a protected pull request. The verified
-main commit is the source of the release tag and source-only draft. Verify
-both GitHub source archives against that tag, including the license,
-third-party notices, changelog and version. Publication requires approval.
+PR #8 set `APP_VERSION` and recorded the changelog through the protected
+pull request workflow. The release tag points to `0f6b88d`. Both GitHub
+source archives match all 119 tracked files at that commit, including the
+license, third-party notices, changelog and version. The public release page
+and both download links were verified after publication.
+[v10.6.0 release](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
 
 The README dashboard reads its published figures from
 [`docs/performance-data.json`](docs/performance-data.json). Update that record
-only when accepting a new measured result or verified test count. Run
+when accepting a new measured result or verified test or release count. Run
 `python scripts/render_performance.py` to regenerate the affected README
 summary and SVG. Use `--check` to verify the generated files. The benchmark
 report retains the workloads, historical data and comparison methodology.

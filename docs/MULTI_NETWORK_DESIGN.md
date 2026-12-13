@@ -1,4 +1,4 @@
-# Multi-Network Aggregation Design - Nexus Downloader v10.5
+# Multi-Network Aggregation Design - Nexus Downloader v10.6.0
 
 ## 1. What it does
 For HTTP/HTTPS downloads the engine opens several byte-range requests using the selected local source IPs. Ranges target 12 per configured connection, with a nominal size between 384 KiB and 16 MiB. Workers pull from one shared queue, so faster adapters naturally serve more ranges. Near completion the scheduler can defer a claim when its remaining bytes would take too long on that adapter.
@@ -53,6 +53,10 @@ After fix:
 - Light/system theme is implemented but not exercised on a real display.
 
 ## 6. Physical verification procedure
+
+Physical multi-uplink testing is still pending, and physical disk overhead
+remains unmeasured. The published benchmarks use loopback simulation.
+[Benchmark report](../PERFORMANCE_BENCHMARK.md#phase-3-stabilization)
 
 Use a Windows, Linux, or macOS machine with two active interfaces on independent
 uplinks, such as Wi-Fi and a tethered phone. Use a controlled HTTPS endpoint

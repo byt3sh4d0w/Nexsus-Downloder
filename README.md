@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-[![Published stable release v10.5.1](https://img.shields.io/badge/stable-v10.5.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.5.1) ![Release candidate v10.6.0](https://img.shields.io/badge/candidate-v10.6.0-3776ab) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
+[![Latest stable release v10.6.0](https://img.shields.io/badge/stable-v10.6.0-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -18,7 +18,7 @@
 
 ## About the project
 
-The current published release is **v10.5.1**. Phase 3 is on main and the **v10.6.0** release candidate is pending publication. [Phase 3 PR](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7)
+**v10.6.0** is the latest stable release. It includes the Phase 3 adaptive HTTP engine for Windows, Linux and macOS. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
 
 Nexus Downloader is a Python desktop application for people who download large files and want more control than a browser gives them: pausing and resuming, several connections per file, a clear queue, and a view of what each network adapter is doing. It also manages torrents in the same window.
 
@@ -34,7 +34,7 @@ Its main strengths, all present in the source:
 <!-- performance-summary:start -->
 The best matched optimization milestone reached **95.00% mean simulated utilization** across six scenario medians, up from **92.99%** in the matched control. The final stabilization repeat averaged **94.72%**. Separate sustained tests reached about **99–100%** of the simulated caps through the middle of the payload.
 
-All **36** transfers in the original matched comparison and **82/82** subsequent stabilization transfers passed SHA-256. Phase 3 passed **302 regression tests** with zero skips and **16 hosted checks** across its push and pull-request workflows. [Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#phase-3-stabilization-for-pr-7)
+All **36** transfers in the original matched comparison and **82/82** subsequent stabilization transfers passed SHA-256. Phase 3 passed **302 regression tests** with zero skips and **16/16 hosted checks** across its push and pull-request workflows. Both v10.6.0 source archives matched **119/119 tracked files** at the release commit. [Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#v1060-publication-verification)
 <!-- performance-summary:end -->
 
 - The HTTP engine splits active ranges, sizes pending ranges before requests, samples short responses earlier, and reallocates workers within the configured connection budget.

@@ -105,6 +105,11 @@
     "push_checks": 8,
     "pull_request_checks": 8
   },
+  "source_archive_verification": {
+    "version": "v10.6.0",
+    "commit": "0f6b88d48feaf3967ef53d299be9105ba4646a13",
+    "tracked_files": 119
+  },
   "regression_counts": [
     {
       "label": "Stable v10.5",
