@@ -2,6 +2,8 @@
 Adapter speeds are caps on each simulated adapter's TOTAL rate. These are loopback simulations: they verify the scheduling and
 HTTP logic, NOT real Wi-Fi/Ethernet hardware (see README, 'Verifying on Windows')."""
 import hashlib, os, statistics, sys, tempfile, threading, time, unittest
+import json
+import subprocess
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -9,6 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import _isolate  # noqa: F401,E402  (keeps tests out of the real ~/NexusDownloader; must stay first)
 from core import downloader as D
 from core import scheduler as S
+from core.partmap import restore_layout
+from core.shared_capacity import SharedCapacityObserver
 from core.network_monitor import NetworkMonitor, is_virtual
 from netsim import IPS, Sim, make_downloader, run
 
@@ -23,6 +27,75 @@ class Clock:
 
 class SchedulerUnit(unittest.TestCase):
     """Pure scheduling logic with a fake clock."""
+
+    def test_startup_read_sizes_are_small_only_for_short_multipath_responses(self):
+        s = self.mk()
+        default = 256 * 1024
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(A, default, range_bytes=MB), default)
+        self.assertEqual(s.read_block_size(A, 32 * 1024, range_bytes=384 * 1024), 32 * 1024)
+        s.add_adapter(B, capacity=0)
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), default)
+        s.add_adapter(B)
+        s.adapters[A].last_rate = 4 * MB
+        self.assertEqual(s.read_block_size(A, default, range_bytes=384 * 1024), default)
+
+    def test_pending_partition_keeps_both_pieces_claimable_without_overlap(self):
+        s = self.mk(2, MB)
+        self.assertEqual(s.claim(A), 0)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertIs(s.claim(B), S.WAIT)
+        cuts = []
+
+        def partition(idx, suffix):
+            cuts.append((idx, suffix))
+            return 2
+
+        self.assertEqual(s.claim_partition(B, partition), 1)
+        idx, suffix = cuts[0]
+        self.assertEqual(idx, 1)
+        self.assertEqual(s.remaining[1] + s.remaining[2], MB)
+        self.assertEqual(s.remaining[2], suffix)
+        self.assertEqual(s.claim(A), 2)
+        self.assertEqual(s.left, 2 * MB)
+
+    def test_pending_partition_avoids_small_ranges_and_spare_fast_workers(self):
+        for size, fast_capacity in ((384 * 1024, 1), (MB, 2)):
+            with self.subTest(size=size, fast_capacity=fast_capacity):
+                s = self.mk(2, size)
+                self.assertEqual(s.claim(A), 0)
+                s.add_adapter(A, capacity=fast_capacity).last_rate = 8 * MB
+                s.adapters[B].last_rate = MB
+                partition = mock.Mock(return_value=2)
+                self.assertIs(s.claim_partition(B, partition), S.WAIT)
+                partition.assert_not_called()
+                self.assertEqual(list(s.queue), [1])
+                self.assertEqual(s.remaining[1], size)
+
+    def test_slow_lane_uses_bounded_read_blocks_for_tail_decisions(self):
+        s = self.mk(2)
+        fast, slow = s.adapters[A], s.adapters[B]
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 256 * 1024)
+        fast.last_rate = 8 * MB
+        slow.last_rate = MB
+        slow.active = 4
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(B, 64 * 1024), 64 * 1024)
+        self.assertEqual(s.read_block_size(A, 256 * 1024), 256 * 1024)
+        slow.last_rate = fast.last_rate
+        self.assertEqual(s.read_block_size(B, 256 * 1024), 256 * 1024)
+
+    def test_slow_tail_can_use_a_free_slot_on_a_busy_fast_adapter(self):
+        s = self.mk(2, MB)
+        s.claim(A)
+        donor = s.claim(B)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertFalse(s.should_preempt(donor, B))
+        s.add_adapter(A, capacity=4)
+        self.assertTrue(s.should_preempt(donor, B))
+
     def mk(self, n=40, size=1000, clock=None):
         s = S.RangeScheduler([(i, i * size, (i + 1) * size - 1) for i in range(n)], n * size, clock or Clock())
         for ip in (A, B): s.add_adapter(ip)
@@ -31,6 +104,21 @@ class SchedulerUnit(unittest.TestCase):
     def feed(self, s, clk, ip, rate, secs=2.0):
         for _ in range(int(secs * 10)):
             clk.t += 0.1; s.on_bytes(ip, int(rate * 0.1))
+
+    def test_connection_targets_respect_budget_and_keep_each_admitted_path(self):
+        self.assertEqual(S.connection_targets([A, B, C], 8), {A: 3, B: 3, C: 2})
+        self.assertEqual(S.connection_targets([A, B], 8, {A: 8 * MB, B: MB}), {A: 7, B: 1})
+        self.assertEqual(S.connection_targets([A, B], 8, {A: 8 * MB}), {A: 4, B: 4})
+        self.assertEqual(S.connection_targets([A, B, C], 2), {A: 1, B: 1})
+
+    def test_unassigned_adapter_does_not_hold_back_a_live_path(self):
+        s = self.mk(2, MB)
+        s.add_adapter(A, capacity=0)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        s.left = MB
+        self.assertIsInstance(s.claim(B), int)
+        self.assertIsInstance(s.claim(B), int)
 
     def test_ranges_are_exclusive_and_all_complete(self):
         s = self.mk(10); got = []
@@ -86,6 +174,180 @@ class SchedulerUnit(unittest.TestCase):
     def test_release_returns_range_without_penalty(self):
         s = self.mk(1, 10); i = s.claim(A); s.release(i, A)
         self.assertEqual((s.adapters[A].errors, s.adapters[A].fails), (0, 0)); self.assertEqual(s.claim(B), i)
+
+    def test_tail_claim_uses_remaining_bytes_of_released_range(self):
+        clk = Clock()
+        s = self.mk(2, MB, clk)
+        first = s.claim(A)
+        second = s.claim(A)
+        s.on_bytes(A, MB - 10_000, range_id=second)
+        s.release(second, A)
+        clk.t += S.WINDOW + 1
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertIn(first, s.inflight)
+        self.assertEqual(s.claim(B), second)
+
+    def test_slow_tail_handoff_preserves_progress_and_cooldown(self):
+        clk = Clock()
+        s = self.mk(1, MB, clk)
+        idx = s.claim(B)
+        s.on_bytes(B, MB // 2, range_id=idx)
+        clk.t += S.WINDOW + 1
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertTrue(s.should_preempt(idx, B))
+        self.assertIs(s.claim(A), S.WAIT, "the first worker still owns the range")
+        s.release(idx, B, cooldown=S.PREEMPT_COOLDOWN)
+        self.assertIs(s.claim(B), S.WAIT, "the donor cannot immediately reclaim it")
+        self.assertEqual(s.claim(A), idx)
+        self.assertEqual(s.remaining[idx], MB // 2)
+        s.release(idx, A)
+        clk.t += S.PREEMPT_COOLDOWN + 1
+        s.adapters[A].until = clk.t + 1
+        self.assertEqual(s.claim(B), idx)
+        clk.t += 2
+        self.assertFalse(s.should_preempt(idx, B), "each range can hand off at the tail once")
+
+    def test_tail_handoff_does_not_interrupt_useful_work(self):
+        clk = Clock()
+        s = self.mk(2, MB, clk)
+        idx = s.claim(B)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        self.assertFalse(s.should_preempt(idx, B), "a free worker can claim queued work")
+        s.claim(A)
+        self.assertFalse(s.should_preempt(idx, B), "the other adapter is busy")
+
+    def test_split_partmap_rejects_overlap_gap_and_invalid_progress(self):
+        planned = [(0, 0, 99), (1, 100, 199)]
+        meta = {"version": 2, "ranges": [[0, 49], [100, 199], [50, 99]], "progress": [20, 100, 50]}
+        self.assertEqual(restore_layout(meta, planned)[1], {0: 20, 1: 100, 2: 50})
+        for ranges, progress in (
+            ([[0, 50], [100, 199], [50, 99]], [20, 100, 50]),
+            ([[0, 48], [100, 199], [50, 99]], [20, 100, 50]),
+            (meta["ranges"], [51, 100, 50]),
+            (meta["ranges"], [True, 100, 50]),
+        ):
+            with self.subTest(ranges=ranges, progress=progress), self.assertRaises(ValueError):
+                restore_layout(dict(meta, ranges=ranges, progress=progress), planned)
+
+    def test_split_moves_only_unwritten_bytes_when_it_beats_a_full_handoff(self):
+        s = self.mk(2, MB)
+        first = s.claim(B)
+        s.adapters[A].last_rate = 8 * MB
+        s.adapters[B].last_rate = MB
+        with s.lock:
+            self.assertEqual(s.split_suffix(first, B), 0, "idle workers can use queued work")
+        second = s.claim(A)
+        with s.lock:
+            self.assertEqual(s.split_suffix(first, B), 0, "the faster adapter already has work")
+        s.complete(second, A)
+        s.on_bytes(B, 200_000, range_id=first)
+        left = s.left
+        with s.lock:
+            self.assertEqual(s.split_suffix(first, B), 0, "a much faster peer should take the whole remainder")
+            s.adapters[A].last_rate = MB
+            suffix = s.split_suffix(first, B)
+            self.assertEqual(suffix, 350_000)
+            s.enqueue_split(first, 2, suffix)
+        self.assertEqual(s.left, left)
+        self.assertEqual(s.remaining[first], 450_000)
+        self.assertEqual(s.claim(A), 2)
+        self.assertIn(first, s.inflight)
+
+
+class SharedCapacityUnit(unittest.TestCase):
+    def test_reference_is_invalidated_when_its_adapter_leaves_the_plan(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({B: 4 * MB}, {B: 8}, samples=1)
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4})
+        self.assertIsNone(self.observer.report)
+
+    def setUp(self):
+        self.observer = SharedCapacityObserver()
+        self.now = 0.0
+        self.totals = {}
+
+    def sample(self, rate, workers, samples=8, *, loaded=True):
+        for _ in range(samples):
+            self.now += .5
+            for ip in rate:
+                self.totals[ip] = self.totals.get(ip, 0) + rate[ip] * .5
+            self.observer.observe(self.now, workers, {ip: self.totals[ip] for ip in workers}, loaded=loaded)
+
+    def test_requires_a_stable_solo_reference_and_two_combined_windows(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=5)
+        self.assertIsNone(self.observer.report)
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=3)
+        self.assertEqual(self.observer.report["combined_bytes_per_second"], 4 * MB)
+        self.assertEqual(self.observer.marginal["added_workers"], {B: 4})
+        self.assertEqual(self.observer.marginal["gain_bytes_per_second"], 0)
+        self.sample({A: 4 * MB, B: 4 * MB}, {A: 4, B: 4}, samples=6)
+        self.assertIsNone(self.observer.report)
+
+    def test_independent_traffic_reports_gain_without_a_shared_signal(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({A: 4 * MB, B: 4 * MB}, {A: 4, B: 4})
+        self.assertIsNone(self.observer.report)
+        self.assertEqual(self.observer.marginal["gain_bytes_per_second"], 4 * MB)
+
+    def test_startup_and_unloaded_traffic_do_not_infer_a_shared_ceiling(self):
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=24)
+        self.assertIsNone(self.observer.report)
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=12, loaded=False)
+        self.assertIsNone(self.observer.report)
+        self.assertIsNone(self.observer.marginal)
+
+    def test_measurement_gap_discards_stale_reference(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.now += 2
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=12)
+        self.assertIsNone(self.observer.report)
+        self.assertIsNone(self.observer.marginal)
+
+    def test_one_congested_window_does_not_confirm_a_ceiling(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4}, samples=5)
+        self.assertIsNone(self.observer.report)
+        self.sample({A: 4 * MB, B: 4 * MB}, {A: 4, B: 4})
+        self.assertIsNone(self.observer.report)
+
+    def test_short_unloaded_gap_does_not_invalidate_completed_windows(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        shared = {A: 2 * MB, B: 2 * MB}
+        workers = {A: 4, B: 4}
+        self.sample(shared, workers, samples=5)
+        self.assertIsNone(self.observer.report)
+        self.sample(shared, workers, samples=1, loaded=False)
+        self.sample(shared, workers, samples=4)
+        self.assertIsNotNone(self.observer.report)
+        self.sample(shared, workers, samples=13, loaded=False)
+        self.assertIsNone(self.observer.report)
+
+    def test_worker_shift_measures_gain_only_after_the_new_plan_settles(self):
+        self.sample({A: 3 * MB, B: 2 * MB}, {A: 4, B: 4})
+        self.sample({A: 4 * MB, B: 2 * MB}, {A: 5, B: 3}, samples=5)
+        self.assertIsNone(self.observer.marginal)
+        self.sample({A: 4 * MB, B: 2 * MB}, {A: 5, B: 3}, samples=3)
+        self.assertEqual(self.observer.marginal["added_workers"], {A: 1})
+        self.assertEqual(self.observer.marginal["gain_bytes_per_second"], MB)
+        self.assertIsNone(self.observer.report)
+
+    def test_ceiling_signal_under_varied_rates_and_window_jitter(self):
+        for solo in (2 * MB, 7 * MB, 24 * MB):
+            for share in (.25, .45, .65):
+                for gain in (0, .35):
+                    with self.subTest(solo=solo, share=share, gain=gain):
+                        self.setUp()
+                        self.sample({A: solo}, {A: 8})
+                        for jitter in (.95, 1.08, .97, 1.03, 1, 1.04, .96, 1.02):
+                            total = solo * (1 + gain) * jitter
+                            self.sample({A: share * total, B: (1 - share) * total},
+                                        {A: 4, B: 4}, samples=1)
+                        self.assertEqual(self.observer.report is not None, gain == 0)
 
 
 class VirtualInterfaces(unittest.TestCase):
@@ -201,6 +463,24 @@ class SchedulerPerformance(Base):
         j.ADAPTER_REFRESH = 0.3; j.start(); j.wait(60)
         self.assertEqual(j.info.status, "COMPLETED", j.info.error); self.assertEqual(hashlib.sha256(open(out, "rb").read()).hexdigest(), s.sha())
         self.assertGreater(s.served.get(B, 0), 0.25 * 24 * MB); self.assertEqual(j.info.network_mode, "COMBINED")
+        self.assertEqual(sum(j.network_plan().values()), j.connections)
+
+    def test_rebalances_connections_without_exceeding_budget(self):
+        sim = self.sim(24 * MB, rates={A: 3 * MB, B: MB})
+        job, _ = make_downloader(D, sim, [A, B], connections=8, expected_sha256=sim.sha())
+        job.ADAPTER_REFRESH = 0.2
+        job.start()
+        plans = []
+        deadline = time.monotonic() + 20
+        while job.is_alive() and time.monotonic() < deadline:
+            plan = job.network_plan()
+            if plan and (not plans or plans[-1] != plan):
+                plans.append(plan)
+            time.sleep(0.02)
+        job.wait(1)
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        self.assertTrue(any(plan.get(A, 0) > 4 for plan in plans), plans)
+        self.assertTrue(all(sum(plan.values()) == 8 and plan.get(B, 0) >= 1 for plan in plans), plans)
 
     def test_no_silent_default_route_when_selected_adapters_vanish(self):
         s = self.sim(2 * MB, rates={})
@@ -276,6 +556,253 @@ class SimultaneousJobs(Base):
 
 
 class Reliability(Base):
+    def test_pending_partition_requests_disjoint_http_ranges(self):
+        size = 4 * 1024**2
+        sim = self.sim(size, rates={A: 8 * MB, B: 4 * MB})
+        job, _ = make_downloader(D, sim, [A, B], connections=2, expected_sha256=sim.sha())
+        claim = S.RangeScheduler.claim
+        requested = []
+        cut = []
+        handler = sim.srv.RequestHandlerClass
+        serve = handler.do_GET
+
+        def record_request(request):
+            header = request.headers.get("Range")
+            if header:
+                start, end = map(int, header.removeprefix("bytes=").split("-"))
+                if end > start:
+                    with sim.lock:
+                        requested.append((start, end))
+            serve(request)
+
+        def request_partition(scheduler, ip):
+            with scheduler.lock:
+                if ip == B and not cut and scheduler.queue and scheduler.inflight:
+                    return S.WAIT
+            return claim(scheduler, ip)
+
+        def force_partition(scheduler, ip, partition):
+            with scheduler.lock:
+                if not scheduler.queue or cut or ip != B:
+                    return S.WAIT
+                idx = scheduler.queue[0]
+                suffix = scheduler.remaining[idx] // 2
+                child = partition(idx, suffix)
+                if child is None:
+                    return S.WAIT
+                scheduler.queue.popleft()
+                scheduler.inflight.add(idx)
+                scheduler.adapters[ip].active += 1
+                scheduler.enqueue_split(idx, child, suffix)
+                cut.append(suffix)
+                return idx
+
+        with mock.patch.object(handler, "do_GET", record_request), \
+             mock.patch.object(D.Downloader, "MIN_CHUNK", 1024**2), \
+             mock.patch.object(S.RangeScheduler, "claim", request_partition), \
+             mock.patch.object(S.RangeScheduler, "claim_partition", force_partition), \
+             mock.patch.object(S.RangeScheduler, "split_suffix", return_value=0), \
+             mock.patch.object(S.RangeScheduler, "should_preempt", return_value=False):
+            job.start()
+            job.wait(20)
+
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        self.assertEqual(cut, [512 * 1024])
+        self.assertEqual(job.discarded_split_bytes, 0)
+        cursor = 0
+        for start, end in sorted(requested):
+            self.assertEqual(start, cursor)
+            cursor = end + 1
+        self.assertEqual(cursor, size)
+
+    def test_stop_during_rate_wait_does_not_write_buffered_data(self):
+        sim = self.sim(2 * MB)
+        job, out = make_downloader(D, sim, [A], connections=2)
+        with mock.patch.object(job, "_rate_wait", side_effect=lambda n: job._stop.set()), \
+             mock.patch.object(job, "_write_range_at", wraps=job._write_range_at) as write:
+            job.start()
+            job.wait(10)
+        self.assertFalse(job.is_alive())
+        write.assert_not_called()
+        self.assertEqual(job.info.done, 0)
+        self.assertFalse(os.path.exists(out))
+
+    def test_split_keeps_concurrent_writes_disjoint_and_counts_discarded_bytes(self):
+        size = 4 * 1024**2
+        sim = self.sim(size, rates={A: 8 * MB, B: 4 * MB})
+        job, out = make_downloader(D, sim, [A, B], connections=2, expected_sha256=sim.sha())
+        write = job._write_range_at
+        writes = []
+        split = threading.Event()
+        suffix_started = threading.Event()
+        boundaries = []
+        lock = threading.Lock()
+
+        def split_once(scheduler, idx, ip):
+            if ip != B or split.is_set() or scheduler.remaining[idx] < 512 * 1024:
+                return 0
+            start = idx * 1024**2
+            suffix = scheduler.remaining[idx] // 2
+            boundaries.extend((start + 1024**2 - suffix, start + 1024**2))
+            split.set()
+            return suffix
+
+        def record_write(fd, fh, use_pwrite, pos, data):
+            if split.is_set():
+                boundary, end = boundaries
+                if boundary <= pos < end:
+                    suffix_started.set()
+                elif pos + len(data) == boundary and not suffix_started.wait(5):
+                    raise OSError("the suffix did not start while its donor was still active")
+            write(fd, fh, use_pwrite, pos, data)
+            with lock:
+                writes.append((pos, len(data)))
+
+        with mock.patch.object(D.Downloader, "MIN_CHUNK", 1024**2), \
+             mock.patch.object(S.RangeScheduler, "split_suffix", split_once), \
+             mock.patch.object(job, "_write_range_at", side_effect=record_write):
+            job.start()
+            job.wait(20)
+        self.assertTrue(split.is_set())
+        self.assertTrue(suffix_started.is_set())
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        self.assertEqual(job.discarded_split_bytes, 128 * 1024)
+        cursor = 0
+        for start, length in sorted(writes):
+            self.assertEqual(cursor, start)
+            cursor += length
+        self.assertEqual(cursor, size)
+        with open(out, "rb") as completed:
+            self.assertEqual(hashlib.file_digest(completed, "sha256").hexdigest(), sim.sha())
+
+    def test_resume_restores_completed_split_suffix_without_refetching_it(self):
+        size = 2 * 1024**2
+        sim = self.sim(size)
+        job, out = make_downloader(D, sim, [A, B], connections=2, expected_sha256=sim.sha())
+        chunk = 1024**2
+        prefix = 128 * 1024
+        boundary = chunk // 2
+        with open(out + ".part", "wb") as staged:
+            staged.truncate(size)
+            staged.write(sim.blob[:prefix])
+            staged.seek(boundary)
+            staged.write(sim.blob[boundary:chunk])
+        with open(out + ".partmap", "w", encoding="utf-8") as checkpoint:
+            json.dump({"version": 2, "total": size, "validator": sim.etag, "chunk": chunk,
+                       "ranges": [[0, boundary - 1], [chunk, size - 1], [boundary, chunk - 1]],
+                       "progress": [prefix, 0, chunk - boundary]}, checkpoint)
+        with mock.patch.object(D.Downloader, "MIN_CHUNK", chunk):
+            job.start()
+            job.wait(20)
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        self.assertEqual(sum(sim.served.values()), size - prefix - (chunk - boundary))
+
+    def test_restart_after_process_kill_during_split(self):
+        size = 6 * 1024**2
+        sim = self.sim(size, rates={A: MB, B: MB})
+        job, out = make_downloader(D, sim, [A, B], connections=2, expected_sha256=sim.sha())
+        child_code = """
+import json
+import os
+import sys
+from core.downloader import Downloader
+from core.scheduler import RangeScheduler
+from core.security import DestinationPolicy
+
+Downloader.MIN_CHUNK = 1024**2
+RangeScheduler.split_suffix = lambda s, idx, ip: s.remaining[idx] // 2 if s.remaining[idx] >= 512 * 1024 else 0
+job = Downloader(sys.argv[1], sys.argv[2], connections=2, network_ips=sys.argv[3:],
+                 destination_policy=DestinationPolicy(allow_loopback=True))
+job._local_ipv4s = lambda: set(sys.argv[3:])
+replace = os.replace
+
+def observe_checkpoint(source, destination):
+    replace(source, destination)
+    if destination != sys.argv[2] + ".partmap":
+        return
+    with open(destination, encoding="utf-8") as checkpoint:
+        split_saved = json.load(checkpoint)["version"] == 2
+    if split_saved:
+        with open(sys.argv[2] + ".split-saved", "w", encoding="utf-8"):
+            pass
+
+os.replace = observe_checkpoint
+job.start()
+job.wait(30)
+"""
+        checkpoint = out + ".partmap"
+        child = subprocess.Popen([sys.executable, "-c", child_code, sim.url, out, A, B])
+        try:
+            deadline = time.monotonic() + 10
+            while not os.path.isfile(out + ".split-saved"):
+                self.assertIsNone(child.poll(), "child exited before saving a split")
+                self.assertLess(time.monotonic(), deadline, "no split checkpoint appeared")
+                time.sleep(0.025)
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+        with open(checkpoint, encoding="utf-8") as saved:
+            meta = json.load(saved)
+        self.assertEqual(meta["version"], 2)
+        self.assertFalse(os.path.exists(out))
+        self.assertGreater(sum(meta["progress"]), 0)
+        with sim.lock:
+            sim.rates = {A: 8 * MB, B: 8 * MB}
+        write = job._write_range_at
+        writes = []
+        lock = threading.Lock()
+
+        def record_write(fd, fh, use_pwrite, pos, data):
+            write(fd, fh, use_pwrite, pos, data)
+            with lock:
+                writes.append((pos, pos + len(data)))
+
+        with mock.patch.object(D.Downloader, "MIN_CHUNK", 1024**2), \
+             mock.patch.object(job, "_write_range_at", side_effect=record_write):
+            job.start()
+            job.wait(20)
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        for (start, _), progress in zip(meta["ranges"], meta["progress"]):
+            if progress:
+                self.assertTrue(all(stop <= start or begin >= start + progress for begin, stop in writes))
+
+    def test_preempted_range_preserves_exact_write_coverage(self):
+        size = 4 * MB
+        sim = self.sim(size, rates={A: 4 * MB, B: 2 * MB})
+        job, out = make_downloader(D, sim, [A, B], expected_sha256=sim.sha())
+        write = job._write_range_at
+        writes = []
+        lock = threading.Lock()
+        preempted = threading.Event()
+
+        def record_write(fd, fh, use_pwrite, pos, data):
+            write(fd, fh, use_pwrite, pos, data)
+            with lock:
+                writes.append((pos, len(data)))
+
+        def hand_off_once(scheduler, idx, ip):
+            with lock:
+                if ip != B or preempted.is_set():
+                    return False
+                preempted.set()
+                return True
+
+        with mock.patch.object(job, "_write_range_at", side_effect=record_write):
+            with mock.patch.object(S.RangeScheduler, "should_preempt", hand_off_once):
+                job.start()
+                job.wait(20)
+
+        self.assertTrue(preempted.is_set())
+        self.assertEqual(job.info.status, "COMPLETED", job.info.error)
+        cursor = 0
+        for start, length in sorted(writes):
+            self.assertEqual(start, cursor, "a resumed write overlaps or leaves a hole")
+            cursor += length
+        self.assertEqual(cursor, size)
+        with open(out, "rb") as completed:
+            self.assertEqual(hashlib.file_digest(completed, "sha256").hexdigest(), sim.sha())
+
     def test_pause_resume(self):
         s = self.sim(16 * MB, rates={A: 3 * MB, B: 3 * MB}); j, out = make_downloader(D, s, [A, B]); j.start(); time.sleep(1.0)
         j.pause(); time.sleep(0.6); d1 = j.info.done; time.sleep(1.0)

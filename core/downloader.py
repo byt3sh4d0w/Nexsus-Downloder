@@ -1,4 +1,5 @@
 import base64
+from copy import deepcopy
 import hashlib
 import ipaddress
 import json
@@ -9,12 +10,14 @@ import socket
 import time
 import threading
 from dataclasses import dataclass, field
-from collections import deque
+from collections import Counter, deque
 from urllib.parse import urlparse
 
 import httpx
 
-from .scheduler import DONE, WAIT, PREEMPT_FACTOR, PREEMPT_COOLDOWN, RangeScheduler
+from .partmap import restore_layout
+from .shared_capacity import SharedCapacityObserver
+from .scheduler import DONE, WAIT, MIN_SPLIT_SUFFIX, PREEMPT_COOLDOWN, RangeScheduler, connection_targets
 from .security import (
     DestinationBlockedError,
     DestinationPolicy,
@@ -201,6 +204,7 @@ class Downloader:
         self._network_used = set()
         self._network_use_counts = {}
         self._network_plan = {}
+        self._shared_capacity = {}
         self.on_update = None
         self.security = {"transport": "", "tls_verified": False, "url_valid": False}
 
@@ -219,6 +223,8 @@ class Downloader:
         self._pause.set()
         self.info.error = ""
         self.info.status = "DOWNLOADING"
+        with self._lock:
+            self._shared_capacity = {}
         self._reset_speed_meter(self.info.done)
 
     def _run_transfers(self):
@@ -313,6 +319,11 @@ class Downloader:
     def network_plan(self):
         with self._lock:
             return dict(self._network_plan)
+
+    def shared_capacity_report(self):
+        """Return evidence collected from this transfer, or an empty report."""
+        with self._lock:
+            return deepcopy(self._shared_capacity)
 
     def _emit(self, force=False):
         now = time.perf_counter()
@@ -840,6 +851,7 @@ class Downloader:
             self._assert_not_link(p)
 
         chunk_size, ranges = self.plan_ranges(total, self.connections)
+        planned_count = len(ranges)
         validator = self._validator()
         part_sizes = None
         if os.path.isfile(stage) and self._part_size(stage) == total and os.path.isfile(map_path):
@@ -847,16 +859,12 @@ class Downloader:
                 with open(map_path, "r", encoding="utf-8") as mf:
                     meta = json.load(mf)
                 if (
-                    meta.get("version") == 1
+                    isinstance(meta, dict)
                     and meta.get("total") == total
                     and meta.get("validator") == validator
                     and meta.get("chunk") == chunk_size
-                    and len(meta.get("progress", [])) == len(ranges)
                 ):
-                    part_sizes = {
-                        idx: min(max(0, int(p)), b - a + 1)
-                        for (idx, a, b), p in zip(ranges, meta["progress"])
-                    }
+                    ranges, part_sizes = restore_layout(meta, ranges)
             except (OSError, ValueError, TypeError):
                 part_sizes = None
 
@@ -877,18 +885,20 @@ class Downloader:
                     return
                 last_save[0] = now
                 payload = {
-                    "version": 1,
+                    "version": 1 if len(ranges) == planned_count else 2,
                     "total": total,
                     "validator": validator,
                     "chunk": chunk_size,
                     "progress": [part_sizes[idx] for idx, _, _ in ranges],
                 }
+                if payload["version"] == 2:
+                    payload["ranges"] = [[a, b] for _, a, b in ranges]
                 with open(map_tmp, "w", encoding="utf-8") as mf:
                     json.dump(payload, mf, separators=(",", ":"))
                 os.replace(map_tmp, map_path)
 
         save_map(force=True)
-        pending = [(idx, a, b) for idx, a, b in ranges if part_sizes[idx] < (b - a + 1)]
+        pending = [(idx, a + part_sizes[idx], b) for idx, a, b in ranges if part_sizes[idx] < (b - a + 1)]
         self.info.done = min(total, sum(part_sizes.values()))
         self._reset_speed_meter(self.info.done)
 
@@ -918,8 +928,39 @@ class Downloader:
         sched = self._sched = RangeScheduler(pending, total - self.info.done)
         state_lock = threading.Lock()
         errors, abort, all_done = [], threading.Event(), threading.Event()
-        threads, started, active_workers = [], {}, [0]
+        threads = []
+        current_ips, desired_ips = [], []
+        budget = min(self.connections, self.MAX_WORKERS)
+        last_proposal = None
+        exited = 0
         use_pwrite = hasattr(os, "pwrite")
+        self.discarded_split_bytes = 0
+
+        def partition_layout(idx, suffix):
+            """Update the checkpoint layout while holding both scheduler and map locks."""
+            _, a, b = ranges[idx]
+            if a % chunk_size or b != min(a + chunk_size - 1, total - 1):
+                return None
+            child = len(ranges)
+            end = b - suffix
+            ranges[idx] = (idx, a, end)
+            ranges.append((child, end + 1, b))
+            part_sizes[child] = 0
+            return child
+
+        def split_active(idx, ip, a, b):
+            # Only an original span can split. Its writer changes the boundary
+            # before another worker may claim the suffix.
+            if a % chunk_size or b != min(a + chunk_size - 1, total - 1):
+                return 0
+            with map_lock, sched.lock:
+                suffix = sched.split_suffix(idx, ip)
+                if not suffix:
+                    return 0
+                child = partition_layout(idx, suffix)
+                sched.enqueue_split(idx, child, suffix)
+            save_map(force=True)
+            return suffix
 
         def fatal(exc):
             with state_lock:
@@ -929,6 +970,7 @@ class Downloader:
         def fetch(client, fd, fh, ip, idx):
             _, a, b = ranges[idx]
             max_len = b - a + 1
+            owned_len = max_len
             local = part_sizes[idx]
             if local >= max_len:
                 return True
@@ -950,7 +992,10 @@ class Downloader:
                         if got != eff_ip:
                             raise _AdapterMismatch(f"connection left from {got}, not from the selected adapter {eff_ip}")
                     written = local
-                    chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024
+                    chunk_sz = sched.read_block_size(
+                        ip, 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024,
+                        range_bytes=max_len - local,
+                    )
                     try:
                         for data in r.iter_bytes(chunk_sz):
                             if abort.is_set() or not self._wait_if_paused():
@@ -958,25 +1003,44 @@ class Downloader:
                             if written + len(data) > max_len:
                                 raise _RangeViolation("server sent more bytes than the requested range")
                             self._rate_wait(len(data))
+                            if abort.is_set() or self._stop.is_set():
+                                return False
+                            if written + len(data) > owned_len:
+                                with state_lock:
+                                    self.discarded_split_bytes += written + len(data) - owned_len
+                                data = data[:owned_len - written]
                             pos = a + written
                             self._write_range_at(fd, fh, use_pwrite, pos, data)
                             written += len(data)
                             part_sizes[idx] = written
                             with state_lock:
                                 self.info.done = min(total, self.info.done + len(data))
-                            sched.on_bytes(ip, len(data))
-                            if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
+                            sched.on_bytes(ip, len(data), range_id=idx)
+                            if written == owned_len and owned_len < max_len:
+                                break
+                            if max_len - written >= 2 * MIN_SPLIT_SUFFIX and owned_len == max_len:
+                                owned_len -= split_active(idx, ip, a, b)
+                            if written < owned_len and sched.should_preempt(idx, ip):
                                 return _PREEMPT
                             self._update_speed(self.info.done)
                     except OSError as exc:
                         raise _NonRetryableError(f"Could not write the download to disk: {exc}") from exc
                 finally:
                     self._untrack(r)
-            if written != max_len:
-                raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {max_len} bytes.")
+            if written != owned_len:
+                raise RuntimeError(f"Incomplete byte range {idx}: received {written} of {owned_len} bytes.")
             return True
 
-        def worker(ip):
+        def report_assignment():
+            counts = Counter(current_ips)
+            sched.set_adapter_capacities(counts)
+            known = [ip for ip in counts if ip]
+            self.info.network_mode = "COMBINED" if len(known) > 1 else ("SINGLE-NETWORK" if known else "AUTO")
+            with self._lock:
+                self._network_plan = {(ip or "AUTO"): count for ip, count in counts.items()}
+
+        def worker(slot, ip):
+            nonlocal exited
             client = None
             fh = None
             fd = None
@@ -990,13 +1054,37 @@ class Downloader:
                     fatal(_NonRetryableError(f"Could not write the download to disk: {exc}"))
                     return
                 while not self._stop.is_set() and not abort.is_set():
+                    with state_lock:
+                        next_ip = desired_ips[slot]
+                    if next_ip != ip:
+                        if client is not None:
+                            try:
+                                client.close()
+                            except (OSError, httpx.HTTPError):
+                                fatal(_NonRetryableError("Could not close a connection during reassignment."))
+                                return
+                            client = None
+                        with state_lock:
+                            ip = desired_ips[slot]
+                            current_ips[slot] = ip
+                            report_assignment()
                     idx = sched.claim(ip)
+                    partitioned = False
+                    if idx is WAIT and 0 < len(sched.queue) <= budget and not self.speed_limit_bps:
+                        with map_lock:
+                            idx = sched.claim_partition(ip, partition_layout)
+                        partitioned = idx is not WAIT
                     if idx is DONE:
                         return
                     if idx is WAIT:
                         self._stop.wait(0.05)
                         continue
                     try:
+                        if partitioned:
+                            try:
+                                save_map(force=True)
+                            except OSError as exc:
+                                raise _NonRetryableError(f"Could not save the download checkpoint: {exc}") from exc
                         client = client or self._client(ip)
                         ok = fetch(client, fd, fh, ip, idx)
                     except (_RangeViolation, _NonRetryableError) as exc:
@@ -1013,7 +1101,7 @@ class Downloader:
                         self._stop.wait(delay)
                         continue
                     if ok is _PREEMPT:
-                        sched.release(idx, ip); sched.bar(ip, PREEMPT_COOLDOWN)
+                        sched.release(idx, ip, cooldown=PREEMPT_COOLDOWN)
                         save_map()
                         self._stop.wait(0.2)
                         continue
@@ -1032,43 +1120,92 @@ class Downloader:
                     try: client.close()
                     except Exception: pass
                 with state_lock:
-                    active_workers[0] -= 1
-                    if active_workers[0] <= 0:
+                    exited += 1
+                    if exited == len(threads):
                         all_done.set()
 
-        def spawn(ip, n):
-            sched.add_adapter(ip)
-            for _ in range(n):
-                if len(threads) >= self.MAX_WORKERS and threads:
-                    return
-                with state_lock:
-                    active_workers[0] += 1
-                    all_done.clear()
-                t = threading.Thread(target=worker, args=(ip,), name=f"NexusRange-{len(threads)}", daemon=True)
-                threads.append(t); started[ip] = started.get(ip, 0) + 1; t.start()
+        def eligible():
+            return self._valid_network_ips() or ([None] if not self.network_ips else [])
+
+        observer = SharedCapacityObserver()
+
+        def sample_capacity():
+            if self.speed_limit_bps or (self.network_provider is None and len(self.network_ips) < 2):
+                return
+            now = time.monotonic()
+            if not self._pause.is_set():
+                observer.observe(now, {}, {}, loaded=False)
+            else:
+                with state_lock, sched.lock:
+                    if len(sched.queue) < budget:
+                        return
+                    counts = Counter(ip for ip in current_ips if ip)
+                    totals = {ip: sched.adapters[ip].bytes for ip in counts}
+                    loaded = all(sched.adapters[ip].active and not sched.adapters[ip].suspended(now)
+                                 for ip in counts)
+                observer.observe(now, counts, totals, loaded=loaded)
+            with self._lock:
+                self._shared_capacity = {}
+                if observer.report:
+                    self._shared_capacity["possible_shared_ceiling"] = observer.report
+                if observer.marginal:
+                    self._shared_capacity["allocation_observation"] = observer.marginal
 
         def balance():
-            ips = self._valid_network_ips() or ([None] if not self.network_ips else [])
-            fresh = [ip for ip in ips if ip not in started]
-            if not fresh:
+            nonlocal last_proposal
+            ips = list(dict.fromkeys(eligible()))[:budget]
+            if not ips:
+                last_proposal = None
                 return
-            per = max(1, -(-self.connections // (len(started) + len(fresh))))
-            for ip in fresh:
-                spawn(ip, per)
-            n_ips = [ip for ip in started if ip]
-            self.info.network_mode = "COMBINED" if len(n_ips) > 1 else ("SINGLE-NETWORK" if n_ips else "AUTO")
-            with self._lock:
-                self._network_plan = {(ip or "AUTO"): n for ip, n in started.items()}
+            with state_lock:
+                proposed = Counter(desired_ips)
+                topology_changed = set(ips) != set(proposed)
+                if topology_changed:
+                    last_proposal = None
+                if not topology_changed and current_ips != desired_ips:
+                    return
+                rates = None
+                if not topology_changed:
+                    with sched.lock:
+                        stats = sched.report()
+                        remaining = sched.left
+                    rates = {ip: stats[ip]["rate"] for ip in ips
+                             if stats[ip]["rate"] and not stats[ip]["suspended"]}
+                    if len(rates) != len(ips) or remaining < 0.75 * sum(rates.values()):
+                        last_proposal = None
+                        return
+                targets = connection_targets(ips, budget, rates)
+                if proposed == targets:
+                    last_proposal = None
+                    return
+                if not topology_changed and last_proposal != targets:
+                    last_proposal = targets
+                    return
+                missing = [ip for ip in ips for _ in range(max(0, targets[ip] - proposed[ip]))]
+                for slot, ip in enumerate(desired_ips):
+                    if proposed[ip] <= targets.get(ip, 0) or not missing:
+                        continue
+                    proposed[ip] -= 1
+                    desired_ips[slot] = missing.pop(0)
+                    if not topology_changed:
+                        break
 
-        balance()
-        if not threads:
+        initial = connection_targets(eligible(), budget)
+        if not initial:
             raise RuntimeError("None of the selected network adapters is online.")
+        current_ips.extend(ip for ip, count in initial.items() for _ in range(count))
+        desired_ips.extend(current_ips)
+        report_assignment()
+        for slot, ip in enumerate(current_ips.copy()):
+            threads.append(threading.Thread(target=worker, args=(slot, ip), name=f"NexusRange-{slot}", daemon=True))
+        for thread in threads:
+            thread.start()
         next_look = time.monotonic() + self.ADAPTER_REFRESH
         while not all_done.wait(0.1):
             if time.monotonic() >= next_look and not abort.is_set():
                 next_look = time.monotonic() + self.ADAPTER_REFRESH
-                try: balance()
-                except Exception: pass
+                balance()
+                sample_capacity()
         for t in threads:
             t.join()
 
@@ -1081,7 +1218,7 @@ class Downloader:
                 if isinstance(e, _RangeViolation):
                     raise e
             raise errors[0] if isinstance(errors[0], _NonRetryableError) else RuntimeError(str(errors[0]))
-        if self.info.done < total:
+        if self.info.done != total or any(part_sizes[idx] != b - a + 1 for idx, a, b in ranges):
             save_map(force=True)
             raise RuntimeError("Download did not finish all byte ranges.")
         publish_stage()
@@ -1119,7 +1256,7 @@ class Downloader:
                 self._remove_quiet(p)
             part_sizes[idx] = size
             if size < max_len:
-                pending.append((idx, a, b))
+                pending.append((idx, a + size, b))
         self.info.done = min(total, sum(part_sizes.values()))
         self._reset_speed_meter(self.info.done)
         if not pending:
@@ -1177,12 +1314,12 @@ class Downloader:
                                 written += len(data)
                                 with state_lock:
                                     self.info.done = min(total, self.info.done + len(data))
-                                sched.on_bytes(ip, len(data))
+                                sched.on_bytes(ip, len(data), range_id=idx)
                                 # A *suddenly* slow adapter (e.g. 8 MB/s collapsing to 0.5 MB/s)
                                 # must not keep ranges it claimed while its measurement was
                                 # stale. Hand the rest back: the part file already holds what
                                 # we wrote, so a faster adapter claims it and resumes there.
-                                if written < max_len and sched.slower_than(ip, PREEMPT_FACTOR):
+                                if written < max_len and sched.should_preempt(idx, ip):
                                     return _PREEMPT
                                 self._update_speed(self.info.done)
                     except OSError as exc:
@@ -1223,7 +1360,7 @@ class Downloader:
                         # The adapter became much slower than another viable one: hand the
                         # range back (partial progress is kept on disk) and bar this adapter
                         # briefly so it does not immediately reclaim the same range.
-                        sched.release(idx, ip); sched.bar(ip, PREEMPT_COOLDOWN)
+                        sched.release(idx, ip, cooldown=PREEMPT_COOLDOWN)
                         self._stop.wait(0.2)
                         continue
                     if not ok:

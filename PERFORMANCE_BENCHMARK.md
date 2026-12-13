@@ -84,3 +84,304 @@ The process write I/O column records the cumulative change in `psutil.Process().
 
 - **Zero-Merge Engine Active (with Legacy Fallback):** `Downloader._multi()` delegates by default to `_multi_zeromerge()` (single `.part` positional writes + `.partmap` + atomic `os.replace()`), eliminating the `2x` `.parts/` -> `.merge` file copy. Legacy `.parts/` + `.merge` is retained only as a compatibility fallback via `_use_legacy_merge()` when resuming pre-existing `.parts/` directories.
 - **Rust Evaluation:** Profiling confirms throughput is bounded by network/TLS I/O (`httpx`/`ssl`) and disk writes rather than Python CPU loops; selective Rust integration (`PyO3`/`maturin`) is **not** justified at this stage.
+
+## Phase 3 Linux loopback baseline and pending-range correction
+
+Arch Linux, CPython 3.13.18. Five combined trials per scenario on stable commit
+`7bfc2ee` and five after the remaining-byte correction. The runs use the same
+payload sizes, simulated caps and connection settings as `tests/bench_multinet.py`
+(8 workers requested, 12 for six adapters). Each trial uses a fresh process and
+checks SHA-256 in the downloader and again after publication. All 60 transfers
+passed. Equal and three-adapter paths already approached 96% in the Linux
+baseline. The correction allows small requeued ranges to be picked up sooner.
+The healthy-path results show no clear throughput gain.
+
+| Scenario | Time, s | MB/s | Utilization | Elapsed time CoV |
+|---|---:|---:|---:|---:|
+| 4 + 4 MB/s | 3.13 → 3.12 | 7.68 → 7.70 | 96.0 → 96.3 | 1.7% → 1.5% |
+| 8 + 1 MB/s | 3.19 → 3.19 | 7.52 → 7.51 | 83.5 → 83.5 | 0.1% → 5.7% |
+| 40 + 5 MB/s, 256 MB | 6.10 → 6.10 | 41.95 → 41.96 | 93.2 → 93.2 | 0.4% → 0.1% |
+| 8 + 4 + 2 MB/s | 2.10 → 2.10 | 13.35 → 13.36 | 95.4 → 95.4 | 0.2% → 1.0% |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 1.65 → 1.64 | 18.19 → 18.31 | 86.6 → 87.2 | 5.9% → 6.4% |
+| Shared 4 MB/s uplink | 3.08 → 3.08 | 3.89 → 3.90 | 97.4 → 97.5 | 0.3% → 0.1% |
+
+All comparisons read baseline → candidate. Utilization uses the 4 MB/s shared
+cap for the shared-uplink scenario. Other scenarios use the sum of the independent
+simulated caps.
+
+| Scenario | CPU seconds | Peak RSS, MiB | Write call time, ms | HTTP requests | Excess server payload, bytes |
+|---|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 0.48 → 0.48 | 74.4 → 74.4 | 19.6 → 19.3 | 63 → 63 | 0 → 0 |
+| 8 + 1 MB/s | 0.43 → 0.41 | 74.4 → 74.4 | 19.7 → 19.1 | 63 → 63 | 0 → 0 |
+| 40 + 5 MB/s, 256 MB | 2.97 → 2.82 | 531.6 → 531.7 | 235.0 → 216.1 | 97 → 97 | 0 → 0 |
+| 8 + 4 + 2 MB/s | 0.58 → 0.54 | 82.3 → 82.3 | 28.8 → 27.0 | 73 → 73 | 0 → 0 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 0.48 → 0.56 | 86.3 → 86.2 | 25.7 → 39.9 | 78 → 78 | 0 → 0 |
+| Shared 4 MB/s uplink | 0.30 → 0.31 | 51.6 → 51.8 | 11.2 → 11.1 | 33 → 33 | 32768 → 32768 |
+
+CPU and peak RSS include the local HTTP simulator. Write call time sums wall
+time inside positional writes across concurrent workers. It does not measure
+physical disk I/O. Excess server payload is the simulator's sent-byte total
+above the file size, including bytes buffered in the sender when a response
+is interrupted. It cannot establish exact client-side duplicate bytes.
+
+### Bounded tail handoff
+
+The same five-trial protocol was repeated with one optional handoff per range
+when the pending queue is empty and an idle adapter is predicted to finish
+sooner. All 30 candidate transfers passed SHA-256. The 8 + 1 MB/s median
+increased from 7.51 to 7.67 MB/s, still below the 8 MB/s fast-path cap. The
+other medians showed no material change at this sample size.
+
+| Scenario | Time, s | MB/s | Utilization | Time CoV | CPU seconds | Peak RSS, MiB | Write call time, ms | HTTP requests | Max excess server payload, bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 3.12 | 7.69 | 96.2% | 1.6% | 0.46 | 74.4 | 18.9 | 63 | 0 |
+| 8 + 1 MB/s | 3.13 | 7.67 | 85.2% | 0.4% | 0.44 | 74.4 | 19.9 | 64 | 32768 |
+| 40 + 5 MB/s, 256 MB | 6.10 | 41.97 | 93.3% | 0.1% | 2.94 | 531.7 | 223.1 | 97 | 0 |
+| 8 + 4 + 2 MB/s | 2.10 | 13.32 | 95.1% | 0.1% | 0.53 | 82.3 | 26.9 | 73 | 0 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 1.64 | 18.31 | 87.2% | 6.0% | 0.57 | 86.2 | 37.1 | 78 | 32768 |
+| Shared 4 MB/s uplink | 3.06 | 3.92 | 98.0% | 0.5% | 0.32 | 51.6 | 11.7 | 32 | 65536 |
+
+### Concurrent split and checkpoint recovery
+
+Arch Linux, Python 3.13.18, same payloads, rates, worker settings and five-trial
+SHA-256 protocol as above. The split policy estimates the finish time for keeping,
+handing off and splitting the outstanding bytes. An earlier split policy reduced
+the median 8 + 1 MB/s throughput to 7.51 MB/s. The revised policy preserves the
+whole-range handoff when it is estimated to finish sooner.
+
+| Scenario | Median MB/s | Median utilization | Time CoV | CPU seconds | Peak RSS, MiB | Write wall / thread CPU, ms | HTTP requests |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.70 | 96.2% | 0.2% | 0.45 | 74.4 | 17.7 / 17.1 | 63 |
+| 8 + 1 MB/s | 7.66 | 85.1% | 0.3% | 0.41 | 74.5 | 19.7 / 19.0 | 64 |
+| 40 + 5 MB/s, 256 MB | 41.98 | 93.3% | 0.1% | 2.98 | 531.7 | 237.4 / 187.3 | 97 |
+| 8 + 4 + 2 MB/s | 13.37 | 95.5% | 0.4% | 0.51 | 82.3 | 27.6 / 24.0 | 73 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 18.34 | 87.3% | 0.2% | 0.48 | 86.3 | 29.4 / 22.7 | 78 |
+| Shared 4 MB/s uplink | 3.90 | 97.4% | 0.1% | 0.28 | 51.6 | 10.7 / 10.1 | 33 |
+
+All 30 transfers passed SHA-256. The normal trials recorded zero bytes discarded
+from the client iterator at a split boundary. A forced concurrent split delivered
+128 KiB beyond the donor's new write boundary, which the downloader counted and
+discarded. These counts exclude socket buffers and TCP retransmissions.
+
+The six-adapter trial still made 153 positional writes. A separate five-trial
+control with splitting disabled measured 35.0 ms median write wall time and
+23.4 ms thread CPU time. The final candidate measured 29.4 ms and 22.7 ms.
+The wall-time change from earlier runs did not coincide with an increase in
+write calls. Process timing and the Linux temporary filesystem cannot identify
+a physical disk regression.
+
+A separate five-trial scheduler trace measured time with zero active ranges
+from adapter registration to download completion. In the 8 + 1 MB/s case,
+the fast adapter spent a median 0.50 s idle and the slow adapter 0.07 s.
+In the six-adapter case, the median idle times in descending cap order were
+0.20, 0.22, 0.26, 0.16, 0.25, and 0.09 s. The totals include time at the tail
+after an adapter has finished its contribution.
+
+### Spare-worker handoffs and bounded read blocks
+
+On Arch Linux with Python 3.13.18, five traced 8 + 1 MB/s runs showed an empty
+queue as the fast adapter went idle. Three slow requests still held about
+128 KiB each. Their next 256 KiB read could complete the whole request, leaving
+no intervening scheduler decision. Reducing measured slow paths' read blocks
+alone changed the median from 7.66 to 7.67 MB/s. Allowing handoffs to spare
+workers on an adapter already transferring bytes reduced median fast-path idle
+time from 0.501 to 0.404 s in the traced runs.
+
+The table shows a separate five-trial comparison for each of the unchanged
+loopback scenarios. All 30 candidate outputs passed SHA-256. The utilization
+denominator for the shared scenario is the actual simulated 4 MB/s cap.
+
+| Scenario | MB/s, before → after | Utilization, before → after | Candidate elapsed time CoV | CPU seconds, before → after | Peak RSS MiB, before → after | Write wall ms, before → after |
+|---|---:|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.70 → 7.69 | 96.2 → 96.2% | 0.1% | 0.451 → 0.436 | 74.4 → 74.5 | 17.7 → 20.0 |
+| 8 + 1 MB/s | 7.66 → 7.85 | 85.1 → 87.2% | 0.2% | 0.406 → 0.443 | 74.5 → 74.5 | 19.7 → 21.9 |
+| 40 + 5 MB/s, 256 MB | 41.98 → 42.03 | 93.3 → 93.4% | 0.3% | 2.978 → 2.534 | 531.7 → 531.8 | 237.4 → 191.4 |
+| 8 + 4 + 2 MB/s | 13.37 → 13.37 | 95.5 → 95.5% | 0.2% | 0.513 → 0.566 | 82.3 → 82.4 | 27.6 → 32.3 |
+| 6 + 5 + 4 + 3 + 2 + 1 MB/s | 18.34 → 18.28 | 87.3 → 87.0% | 0.3% | 0.476 → 0.586 | 86.3 → 86.3 | 29.4 → 38.9 |
+| Shared 4 MB/s uplink | 3.90 → 3.90 | 97.4 → 97.4% | 0.4% | 0.276 → 0.307 | 51.6 → 51.8 | 10.7 → 12.0 |
+
+The six-path case had 153 → 155 median writes, with higher process CPU and
+write-call wall time in this run. The measurements include the loopback server
+and temporary filesystem. No candidate trial reported bytes discarded at a
+split boundary. The count excludes socket buffers, retransmissions and other
+bytes below the HTTP client iterator.
+
+### Bounded connection allocation
+
+Arch Linux, Python 3.13.18. Five interleaved control and candidate transfers per
+scenario, using identical payload sizes, simulated caps and requested worker
+limits. All 60 outputs passed SHA-256. The control used the HTTP engine and
+scheduler from `1fd278b`. All candidate runs stayed within the configured
+worker budget. The old behavior allocated 12 workers to an eight-connection job
+after a second adapter appeared.
+
+| Scenario | Median MB/s, control → candidate | Median utilization | Candidate elapsed time CoV | CPU seconds, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|
+| 4 + 4 MB/s | 7.68 → 7.69 | 96.0 → 96.1% | 1.4% | 0.532 → 0.526 | 22.8 → 21.9 |
+| 8 + 1 MB/s | 7.86 → 7.86 | 87.3 → 87.3% | 0.9% | 0.482 → 0.490 | 23.4 → 25.6 |
+| 40 + 5 MB/s, 256 MB | 42.03 → 42.24 | 93.4 → 93.9% | 0.9% | 2.893 → 3.034 | 233.2 → 234.9 |
+| 8 + 4 + 2 MB/s | 13.30 → 13.36 | 95.0 → 95.4% | 0.4% | 0.476 → 0.521 | 23.5 → 26.6 |
+| Six independent paths | 18.31 → 18.27 | 87.2 → 87.0% | 0.4% | 0.549 → 0.565 | 33.3 → 34.6 |
+| Shared 4 MB/s uplink | 3.89 → 3.90 | 97.3 → 97.5% | 0.6% | 0.300 → 0.295 | 11.0 → 11.4 |
+
+The large asymmetric run shifted from four workers per adapter to seven on
+the fast adapter and one on the slow adapter. The shorter 8 + 1 and six-adapter
+runs retained their starting assignments. The three-path case used eight
+workers (3 + 3 + 2), down from the control's nine despite the same requested
+limit. The main benefit here is enforcing the limit and reusing existing slots
+as adapters appear. Throughput differences were small. Candidate trials reported
+zero client-iterator bytes discarded at split boundaries, a count that excludes
+lower-level buffering. The control's source preloading adds RSS overhead, so
+its peak RSS cannot establish a memory improvement.
+
+### Pre-request range sizing and sustained phase measurements
+
+Arch Linux and Python 3.13.18. The original six configurations were unchanged.
+Three interleaved trials per scenario and build compared the candidate against
+`9455f90`. All 36 transfers passed SHA-256. An earlier sizing rule that also
+split 384 KiB pending ranges lowered the six-path median from 18.08 to 17.77 MB/s
+and added a request. The retained policy excludes pending ranges below 512 KiB.
+
+| Scenario | MB/s, control → candidate | Utilization, control → candidate | Time CoV, candidate | Requests, control → candidate | CPU s, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 7.86 → 7.86 | 87.3 → 87.3% | 1.1% | 66 → 66 | 0.388 → 0.335 | 16.7 → 15.0 |
+| Six paths | 17.79 → 18.30 | 84.7 → 87.1% | 1.9% | 78 → 78 | 0.492 → 0.535 | 28.3 → 31.6 |
+| 40 + 5 MB/s, 256 MB | 42.16 → 42.30 | 93.7 → 94.0% | 0.7% | 98 → 98 | 3.037 → 3.015 | 246.4 → 237.7 |
+| 8 + 4 + 2 MB/s | 13.38 → 13.33 | 95.6 → 95.2% | 0.2% | 73 → 73 | 0.601 → 0.561 | 30.6 → 28.6 |
+| 4 + 4 MB/s | 7.69 → 7.69 | 96.1 → 96.1% | 1.7% | 63 → 63 | 0.489 → 0.526 | 21.0 → 22.2 |
+| Shared 4 MB/s uplink | 3.90 → 3.90 | 97.4 → 97.6% | 0.2% | 33 → 33 | 0.237 → 0.233 | 8.5 → 8.2 |
+
+The 256 MB comparison recorded 556,464
+client-iterator bytes discarded in the three control trials and
+0 in the three candidate
+trials. This count excludes socket buffers and retransmissions. The control
+loader preloads code, so its peak RSS values cannot establish a memory advantage.
+
+Separate sustained tests used 96 MB for 8 + 1, 126 MB for six paths, and 384 MB
+for 40 + 5. Each build ran two trials per scenario with the original speed caps
+and connection settings. All 12 completed with matching SHA-256. Middle throughput
+uses sampled progress between approximately 20% and 80% of the payload.
+
+| Sustained case | End-to-end MB/s, control → candidate | Middle MB/s, control → candidate | First write, candidate ms | Last write to publication, candidate ms | Candidate TCP accepts / requests | Candidate cold / reused GET headers, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 8.80 → 8.84 | 8.95 → 8.94 | 114 | 125 | 12 / 98.5 | 3.63 / 1.57 |
+| Six paths | 19.47 → 19.91 | 21.06 → 21.00 | 83 | 137 | 15 / 146.5 | 5.24 / 1.77 |
+| 40 + 5 MB/s | 42.72 → 42.95 | 44.89 → 44.92 | 27 | 276 | 12 / 98.0 | 3.42 / 2.04 |
+
+The 40 + 5 MB/s case spent about 0.28 s after the last write, including final
+hash verification and publication. The 8 + 1 and six-path jobs reached their
+simulated caps through the middle of the transfer. The gap in shorter cases
+comes primarily from the startup and tail phases under this simulator. These
+loopback timings do not measure TLS handshakes, physical interfaces, or disk
+latency on a different filesystem. The sustained six-path candidate discarded
+256,751 split bytes in one of the two trials, so the reduction in the shorter
+large-file case does not eliminate client discard in general.
+
+| Sustained case | CPU s, control → candidate | Peak RSS MiB, control → candidate | Candidate idle worker-seconds | Candidate active worker fraction | Candidate last 10% incl. publication, s | Candidate median GET lifetime, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 96 MB, 8 + 1 | 1.72 → 1.41 | 216.5 → 216.6 | 2.18 | 97.5% | 1.13 | 622 |
+| 126 MB, six paths | 2.14 → 1.75 | 275.7 → 275.8 | 3.49 | 95.3% | 0.81 | 440 |
+| 384 MB, 40 + 5 | 4.60 → 4.29 | 784.3 → 784.3 | 2.54 | 96.4% | 1.11 | 505 |
+
+Idle capacity and the final 10% are approximate because progress and worker
+counts were sampled every 100 ms. CPU and RSS include the simulator.
+
+The production diagnostic was also exercised with a second path joining during
+72, 80, and 88 MB transfers. All six outputs passed SHA-256. It reported a
+possible shared ceiling in two of three shared-cap runs at 3.99 and 4.02 MB/s.
+One shared run remained inconclusive. None of the three independent runs
+reported a shared ceiling. The 72 MB independent run measured a 3.90 MB/s
+increase after the second path joined. The detector leaves allocation unchanged
+when the available samples provide insufficient evidence.
+
+### Earlier throughput samples on short responses
+
+A separate three-trial lab experiment compared the default timing with a 50 ms
+handoff threshold and with 64 KiB reads before a path had a throughput estimate.
+The lower threshold did not improve either short case. Earlier sampling raised
+the 8 + 1 median from 7.86 to 8.59 MB/s and the six-path median from 18.35 to
+18.92 MB/s. All 18 lab transfers passed SHA-256. The retained policy uses those
+startup reads only when another path is available and the response is at most
+512 KiB.
+
+Three interleaved control and candidate runs per unchanged scenario compared the
+retained code with `670190e`. All 36 outputs passed SHA-256.
+
+| Scenario | MB/s, control → candidate | Utilization, control → candidate | Writes, control → candidate | CPU s, control → candidate | Write wall ms, control → candidate |
+|---|---:|---:|---:|---:|---:|
+| 8 + 1 MB/s | 7.85 → 8.57 | 87.2 → 95.2% | 137 → 199 | 0.437 → 0.482 | 21.1 → 27.5 |
+| Six paths | 18.32 → 19.18 | 87.2 → 91.3% | 159 → 297 | 0.559 → 0.607 | 33.5 → 46.5 |
+| 4 + 4 MB/s | 7.69 → 7.70 | 96.1 → 96.2% | 123 → 187 | 0.531 → 0.539 | 23.6 → 27.3 |
+| 8 + 4 + 2 MB/s | 13.33 → 13.36 | 95.2 → 95.4% | 161 → 268 | 0.546 → 0.571 | 32.1 → 38.8 |
+| 40 + 5 MB/s, 256 MB | 42.47 → 42.50 | 94.4 → 94.4% | 1106 → 1095 | 3.037 → 3.078 | 231.7 → 242.2 |
+| Shared 4 MB/s uplink | 3.91 → 3.90 | 97.8 → 97.4% | 61 → 93 | 0.304 → 0.312 | 12.3 → 13.6 |
+
+Mean utilization across the six scenario medians was 92.99% → 95.00%.
+The additional writes trade modest measured write-call time for earlier
+rate estimates. Write timings on temporary storage cannot establish the cost
+on a slower physical device.
+
+### Phase 3 stabilization
+
+Three paired trials per workload compared 64 KiB with 128 KiB startup reads
+under the same short-response gate. All 12 files passed SHA-256.
+
+| Scenario | MB/s, 64 → 128 KiB | Writes, 64 → 128 KiB | Write-call wall ms, 64 → 128 KiB |
+|---|---:|---:|---:|
+| 8 + 1 MB/s | 8.51 → 8.57 | 199 → 152 | 28.3 → 24.5 |
+| Six paths | 18.48 → 17.77 | 301 → 205 | 37.3 → 42.3 |
+
+The six-path slowdown and higher total write-call time outweighed the lower
+call count. The 64 KiB policy remains in place. Earlier sustained six-path
+profiling measured 83 ms to first write, 137 ms in finalization and integrity
+checks, and approximately 0.81 s for the last 10% including publication.
+Steady-state throughput approached the 21 MB/s simulated cap. Each write-call
+measurement sums elapsed time across workers. It includes concurrent waiting
+and operating-system overhead and cannot isolate physical-device latency.
+
+An 18-transfer repeat across the six original configurations averaged 94.72%
+across scenario medians. Six paths reached 18.89 MB/s (89.93%) and the unequal
+pair reached 8.56 MB/s (95.06%). All outputs passed SHA-256 and the three
+256 MB transfers again discarded zero payload bytes at the client iterator.
+That counter excludes data buffered below the HTTP iterator. The 95.00%
+matched milestone and 94.72% repeat show the run-to-run variation on loopback.
+
+The final comparison interleaved three trials per scenario with the old
+observer and three with the fixed observer, holding the scheduler and HTTP
+engine constant. All 36 outputs passed SHA-256. Mean utilization was 95.05%
+with the old observer and 92.49% with the fixed observer in this sample.
+The short six-path case accounted for the whole net gap. Its medians were
+19.22 and 15.91 MB/s. Five additional interleaved pairs measured 18.93 and
+19.18 MB/s, respectively, and all ten outputs passed SHA-256. The fix's new
+condition needs a solo reference. The six-path benchmark starts all paths
+together, and the observer has no influence on worker allocation. The
+throughput drop did not reproduce. In the first six-path sample, median
+process CPU was 0.583 → 0.698 s, peak RSS was 86.74 → 86.35 MiB, and
+write-call wall time was 50.6 → 61.8 ms. The slower runs made one or two
+additional requests. In the recheck, median CPU was 0.592 → 0.604 s, peak
+RSS was 86.76 → 86.33 MiB, and write-call wall time was 41.9 → 44.8 ms.
+These observations cannot isolate the simulator, Python thread scheduling,
+or storage as the cause.
+
+The diagnostic was observed during six separate capped loopback transfers.
+Each output passed its expected SHA-256 check. Sustained cases used 72 MB and
+the short case used 5 MB.
+
+| Configured path condition | Passive result |
+|---|---|
+| Independent 4 + 4 MB/s | Throughput gain of 3.91 MB/s after the second path joined |
+| 4 MB/s shared uplink | Possible ceiling, approximately 4 MB/s |
+| 1.9-second temporary cap | Throughput gain of 3.99 MB/s after recovery |
+| Asymmetric 5 + 1 MB/s | Inconclusive |
+| Second adapter disconnects | Inconclusive, download completed |
+| Both paths active from startup, short transfer | Inconclusive |
+
+The sustained shared case produced one detection and zero inconclusive
+results. Among the five other cases there were zero shared-ceiling false
+positives, two gains and three inconclusive results. The earlier shared trials
+above still include one inconclusive shared case. These counts describe the
+sample only. The detector stays advisory and adds no probe requests. See
+[physical verification instructions](docs/MULTI_NETWORK_DESIGN.md#6-physical-verification-procedure)
+for adapter and storage measurements outside the simulator.
+
+The README dashboard uses [the verified figures](docs/performance-data.json).

@@ -1,0 +1,145 @@
+{
+  "measurements": "Arch Linux, Python 3.13.18. Matched loopback trials, three per scenario and build.",
+  "comparison": {
+    "control": "670190e",
+    "candidate": "8286795",
+    "mean_control": 92.99,
+    "mean_candidate": 95.0,
+    "verified_transfers": 36,
+    "cases": [
+      {
+        "name": "8 + 1",
+        "mbps": [
+          7.85,
+          8.57
+        ],
+        "utilization": 95.17
+      },
+      {
+        "name": "Six paths",
+        "mbps": [
+          18.32,
+          19.18
+        ],
+        "utilization": 91.34
+      },
+      {
+        "name": "4 + 4",
+        "mbps": [
+          7.69,
+          7.7
+        ],
+        "utilization": 96.24
+      },
+      {
+        "name": "8 + 4 + 2",
+        "mbps": [
+          13.33,
+          13.36
+        ],
+        "utilization": 95.41
+      },
+      {
+        "name": "40 + 5",
+        "mbps": [
+          42.47,
+          42.5
+        ],
+        "utilization": 94.44
+      },
+      {
+        "name": "Shared 4",
+        "mbps": [
+          3.91,
+          3.9
+        ],
+        "utilization": 97.4
+      }
+    ]
+  },
+  "targets": [
+    95,
+    97
+  ],
+  "history": [
+    {
+      "label": "Phase 3 baseline",
+      "utilization": 92.02,
+      "provenance": "7bfc2ee, five trials per case, recalculated from raw samples"
+    },
+    {
+      "label": "Bounded tail handoff",
+      "utilization": 92.5,
+      "provenance": "cb43ee9, five trials per case"
+    },
+    {
+      "label": "Allocation control",
+      "utilization": 92.7,
+      "provenance": "1fd278b, chronological control for allocator comparison"
+    },
+    {
+      "label": "Adaptive allocation",
+      "utilization": 92.87,
+      "provenance": "9455f90, five trials per case"
+    },
+    {
+      "label": "Latest matched control",
+      "utilization": 92.99,
+      "provenance": "670190e, three trials per case"
+    },
+    {
+      "label": "Short-response sampling",
+      "utilization": 95.0,
+      "provenance": "8286795, three trials per case"
+    }
+  ],
+  "stabilization": {
+    "repeat_mean": 94.72,
+    "repeat_verified_transfers": 18,
+    "observer_comparison_mean": [95.05, 92.49],
+    "observer_comparison_verified_transfers": 36,
+    "six_path_recheck_mbps": [18.93, 19.18],
+    "six_path_recheck_verified_transfers": 10
+  },
+  "regression_counts": [
+    {
+      "label": "Stable v10.5",
+      "count": 274
+    },
+    {
+      "label": "Tail scheduling",
+      "count": 286
+    },
+    {
+      "label": "Adaptive allocation",
+      "count": 289
+    },
+    {
+      "label": "Range sizing",
+      "count": 300
+    },
+    {
+      "label": "Startup sampling",
+      "count": 301
+    },
+    {
+      "label": "Phase 3 stabilization",
+      "count": 302
+    }
+  ],
+  "overhead": {
+    "cpu_seconds": [
+      0.559,
+      0.607
+    ],
+    "write_wall_ms": [
+      33.5,
+      46.5
+    ],
+    "rss_mib": [
+      275.7,
+      275.8
+    ],
+    "scope": "CPU and write-call time use matched 30 MB six-path trials. RSS uses the separate 126 MB six-path sustained comparison. Both include the loopback simulator."
+  }
+}

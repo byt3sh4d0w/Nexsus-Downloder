@@ -136,3 +136,33 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
   - `tests.test_responsive` (isolated `HOME`) → **6 / 6 OK** in `14.866s` (`0` failures, `0` skips)
   - 15-module `unittest` suite → **268 / 268 OK** in `405.594s` (`0` failures, `0` skips)
   - **Total:** **274 / 274 passing, 0 failures, 0 skips.**
+
+## Phase 3 stabilization for PR #7
+
+- The development branch incorporates stable `main` at `a5a0c0f`, including
+  the v10.5.1 license and third-party notices. v10.5.1 remains the public
+  stable release.
+- A deterministic regression covers a solo reference adapter leaving and
+  quickly rejoining the worker plan. The observer invalidates its old
+  reference. Scheduling, HTTP range validation, ownership, positional writes
+  and checkpoint handling continue to use the existing implementation.
+- The 95.00% matched Linux loopback milestone, stabilization repeat, final
+  observer comparison and six-path recheck are recorded with SHA-256 and
+  resource measurements in the [benchmark report](PERFORMANCE_BENCHMARK.md).
+  The shared-capacity diagnostic remains advisory. See the
+  [physical verification procedure](docs/MULTI_NETWORK_DESIGN.md#6-physical-verification-procedure)
+  for testing beyond loopback.
+- On Arch Linux with Python 3.13.18 and `QT_QPA_PLATFORM=offscreen`, the
+  15-module `unittest` run passed 296 tests in 414.277 s. The separate
+  `tests.test_responsive` run passed six in 14.901 s. There were zero
+  failures and zero skips across all 302 tests. The collection guard and
+  observer suite also passed together after the collection floor was raised.
+- Dependency compatibility, byte compilation, Ruff and the dashboard
+  regeneration check passed. PyPI's
+  version metadata listed zero non-withdrawn advisories for the 15 installed
+  runtime distributions. This covers Python package advisories. Native
+  components and the operating system require separate review.
+- [PR #7 checks](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7/checks)
+  provide the pull-request matrix. The
+  [branch workflow history](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions?query=branch%3Aimprove%2Fv10.6-hybrid-adaptive-engine)
+  provides the separate push matrix.
