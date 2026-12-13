@@ -181,3 +181,7 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
   stabilization repeat averaged 94.72%. Separate sustained profiles reached
   approximately 99–100% through the middle of the payload. Shared-capacity
   reports are advisory and may be inconclusive.
+- The release-preparation matrix exposed a race in the pending-range test
+  fixture. Delaying the second worker reproduced the missing split. The
+  fixture now reserves a pending range for that worker and keeps the
+  existing disjoint-range, byte-coverage and SHA-256 checks.

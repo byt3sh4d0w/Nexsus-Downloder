@@ -577,7 +577,8 @@ class Reliability(Base):
 
         def request_partition(scheduler, ip):
             with scheduler.lock:
-                if ip == B and not cut and scheduler.queue and scheduler.inflight:
+                # Reserve a pending range for B even if its worker starts late.
+                if not cut and scheduler.queue and (ip == B or len(scheduler.queue) == 1):
                     return S.WAIT
             return claim(scheduler, ip)
 
