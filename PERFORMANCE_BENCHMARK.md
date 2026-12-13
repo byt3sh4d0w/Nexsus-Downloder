@@ -320,3 +320,68 @@ Mean utilization across the six scenario medians was 92.99% → 95.00%.
 The additional writes trade modest measured write-call time for earlier
 rate estimates. Write timings on temporary storage cannot establish the cost
 on a slower physical device.
+
+### Phase 3 stabilization
+
+Three paired trials per workload compared 64 KiB with 128 KiB startup reads
+under the same short-response gate. All 12 files passed SHA-256.
+
+| Scenario | MB/s, 64 → 128 KiB | Writes, 64 → 128 KiB | Write-call wall ms, 64 → 128 KiB |
+|---|---:|---:|---:|
+| 8 + 1 MB/s | 8.51 → 8.57 | 199 → 152 | 28.3 → 24.5 |
+| Six paths | 18.48 → 17.77 | 301 → 205 | 37.3 → 42.3 |
+
+The six-path slowdown and higher total write-call time outweighed the lower
+call count. The 64 KiB policy remains in place. Earlier sustained six-path
+profiling measured 83 ms to first write, 137 ms in finalization and integrity
+checks, and approximately 0.81 s for the last 10% including publication.
+Steady-state throughput approached the 21 MB/s simulated cap. Each write-call
+measurement sums elapsed time across workers. It includes concurrent waiting
+and operating-system overhead and cannot isolate physical-device latency.
+
+An 18-transfer repeat across the six original configurations averaged 94.72%
+across scenario medians. Six paths reached 18.89 MB/s (89.93%) and the unequal
+pair reached 8.56 MB/s (95.06%). All outputs passed SHA-256 and the three
+256 MB transfers again discarded zero payload bytes at the client iterator.
+That counter excludes data buffered below the HTTP iterator. The 95.00%
+matched milestone and 94.72% repeat show the run-to-run variation on loopback.
+
+The final comparison interleaved three trials per scenario with the old
+observer and three with the fixed observer, holding the scheduler and HTTP
+engine constant. All 36 outputs passed SHA-256. Mean utilization was 95.05%
+with the old observer and 92.49% with the fixed observer in this sample.
+The short six-path case accounted for the whole net gap. Its medians were
+19.22 and 15.91 MB/s. Five additional interleaved pairs measured 18.93 and
+19.18 MB/s, respectively, and all ten outputs passed SHA-256. The fix's new
+condition needs a solo reference. The six-path benchmark starts all paths
+together, and the observer has no influence on worker allocation. The
+throughput drop did not reproduce. In the first six-path sample, median
+process CPU was 0.583 → 0.698 s, peak RSS was 86.74 → 86.35 MiB, and
+write-call wall time was 50.6 → 61.8 ms. The slower runs made one or two
+additional requests. In the recheck, median CPU was 0.592 → 0.604 s, peak
+RSS was 86.76 → 86.33 MiB, and write-call wall time was 41.9 → 44.8 ms.
+These observations cannot isolate the simulator, Python thread scheduling,
+or storage as the cause.
+
+The diagnostic was observed during six separate capped loopback transfers.
+Each output passed its expected SHA-256 check. Sustained cases used 72 MB and
+the short case used 5 MB.
+
+| Configured path condition | Passive result |
+|---|---|
+| Independent 4 + 4 MB/s | Throughput gain of 3.91 MB/s after the second path joined |
+| 4 MB/s shared uplink | Possible ceiling, approximately 4 MB/s |
+| 1.9-second temporary cap | Throughput gain of 3.99 MB/s after recovery |
+| Asymmetric 5 + 1 MB/s | Inconclusive |
+| Second adapter disconnects | Inconclusive, download completed |
+| Both paths active from startup, short transfer | Inconclusive |
+
+The sustained shared case produced one detection and zero inconclusive
+results. Among the five other cases there were zero shared-ceiling false
+positives, two gains and three inconclusive results. The earlier shared trials
+above still include one inconclusive shared case. These counts describe the
+sample only. The detector stays advisory and adds no probe requests. See
+[physical verification instructions](docs/MULTI_NETWORK_DESIGN.md#6-physical-verification-procedure)
+for adapter and storage measurements outside the simulator.
+
+The README dashboard uses [the verified figures](docs/performance-data.json).

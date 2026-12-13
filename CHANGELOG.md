@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
+## [Unreleased] — Proposed v10.6.0
+
+- Bound HTTP worker allocation by the configured connection limit and rebalance using measured throughput.
+- Reassign slow tails to spare workers and split active or pending ranges with disjoint positional writes and recoverable checkpoints.
+- Use early reads on short multipath responses to estimate throughput sooner. The matched Linux simulator comparison reached 95.00% mean utilization.
+- Report possible shared transfer ceilings from sustained passive observations. Discard the solo reference when its adapter leaves the plan.
+- Add a reproducible README dashboard with benchmark provenance and measured overhead.
+
+## [10.5.1] — Licensing update
+
+- Record the maintainer-confirmed MIT notice and the bundled artwork's provenance and permissions.
+
 ## [10.5.0] — 2026-12-12 (Stable Release Baseline)
 
 Stabilization, zero-merge positional-write engine, security hardening, cross-platform CI (Windows, Linux, macOS on Python 3.12 & 3.13), and documentation updates on top of v10.5.

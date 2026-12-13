@@ -37,6 +37,8 @@ class SharedCapacityObserver:
             self.last_vote = None
             return
         if plan != self.plan:
+            if self.solo and self.solo[0] not in workers:
+                self.solo = None
             self.reference = self.stable
             self.stable = self.previous = None
             self.plan, self.since, self.start = plan, now, None

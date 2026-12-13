@@ -52,3 +52,30 @@
 - PR #3 was merged into `main` at `f4dbe4f` on `2026-12-12T10:05:34Z`.
 - Verified the merged baseline on Arch Linux in an isolated Python `3.13.18` virtual environment (`QT_QPA_PLATFORM=offscreen`): `ruff check .`, `uv pip check`, `compileall`, `tests.test_responsive` (`6 / 6` in `14.866s`), and the 15-module `unittest` suite (`268 / 268` in `405.594s`) — **274 / 274 passing, 0 failures, 0 skips**.
 - Resolved the 89-file Windows-to-Linux CRLF/index-stat mismatch cleanly with zero content changes, and updated `README.md`, `TROUBLESHOOTING.md`, `CONTRIBUTING.md`, `SECURITY.md`, and handover documentation on a dedicated documentation branch (`docs/v10.5-linux-and-community-guides`).
+
+## Phase 3 release preparation
+
+PR #7 contains the HTTP scheduling work for the proposed v10.6.0 release.
+The development branch incorporates the v10.5.1 licensing corrections. The
+current public stable release is v10.5.1.
+
+Stabilization invalidates a passive capacity reference when its adapter
+leaves the worker plan. The new regression covers a quick rejoin. The
+six-path follow-up retained the previous startup read size. See the
+[stabilization measurements](PERFORMANCE_BENCHMARK.md#phase-3-stabilization)
+for the performance tradeoffs and remaining diagnostic uncertainty.
+
+Before cutting v10.6.0, update `APP_VERSION` in `core/version.py` and promote
+the Unreleased changelog entry in a reviewed change. After approved changes
+merge, verify the exact release commit and full CI matrix. Prepare a
+source-only draft with GitHub's ZIP and TAR.GZ archives. Check both archives
+against the intended commit and verify the license, third-party notices,
+release notes and version. Tag creation and publication require separate
+approval. Retain the existing release tags.
+
+The README dashboard reads its published figures from
+[`docs/performance-data.json`](docs/performance-data.json). Update that record
+only when accepting a new measured result or verified test count. Run
+`python scripts/render_performance.py` to regenerate the affected README
+summary and SVG. Use `--check` to verify the generated files. The benchmark
+report retains the workloads, historical data and comparison methodology.

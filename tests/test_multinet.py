@@ -258,6 +258,12 @@ class SchedulerUnit(unittest.TestCase):
 
 
 class SharedCapacityUnit(unittest.TestCase):
+    def test_reference_is_invalidated_when_its_adapter_leaves_the_plan(self):
+        self.sample({A: 4 * MB}, {A: 8})
+        self.sample({B: 4 * MB}, {B: 8}, samples=1)
+        self.sample({A: 2 * MB, B: 2 * MB}, {A: 4, B: 4})
+        self.assertIsNone(self.observer.report)
+
     def setUp(self):
         self.observer = SharedCapacityObserver()
         self.now = 0.0

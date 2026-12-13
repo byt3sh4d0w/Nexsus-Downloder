@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-![Version](https://img.shields.io/badge/version-v10.5-ff9a3c) ![CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) ![License](https://img.shields.io/badge/license-MIT-2fd39a) ![UI](https://img.shields.io/badge/UI-PySide6-41cd52)
+[![Stable release v10.5.1](https://img.shields.io/badge/stable-v10.5.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.5.1) ![Stable CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Stable lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -18,6 +18,8 @@
 
 ## About the project
 
+The current stable release is **v10.5.1**. Phase 3 targets the proposed **v10.6.0** development release and is tracked in [PR #7](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7).
+
 Nexus Downloader is a Python desktop application for people who download large files and want more control than a browser gives them: pausing and resuming, several connections per file, a clear queue, and a view of what each network adapter is doing. It also manages torrents in the same window.
 
 Its main strengths, all present in the source:
@@ -26,6 +28,19 @@ Its main strengths, all present in the source:
 - **Real resume:** part files are reused only when the range layout and the remote file version still match.
 - **Optional multi-network downloading:** different adapters can fetch byte ranges of the same file (see the limits below).
 - **No hidden services:** no account, no update check, no analytics.
+
+## Project achievements
+
+<!-- performance-summary:start -->
+The development engine reached **95.00% mean simulated utilization** across six scenario medians, up from **92.99%** in the matched control. All **36** matched transfers passed SHA-256. The development regression suite has **302 passing tests**.
+
+A stabilization repeat averaged **94.72%**. All **18** repeat transfers passed SHA-256. See the [benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) for the final paired results and six-path recheck.
+<!-- performance-summary:end -->
+
+- Sustained tests reached about **99–100%** of the simulated caps through the middle of the payload. Physical multi-network performance remains unmeasured.
+- Development CI runs eight checks each on push and pull request across Windows, Linux and macOS. [PR #7 checks](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/7/checks)
+- The development engine combines adaptive scheduling, active range splitting and connection allocation with direct positional writes and recoverable checkpoints.
+- The stable release ships Python source for Windows, Linux and macOS. The original application code is available under the MIT license.
 
 ## Features
 
@@ -242,7 +257,7 @@ Report problems privately as described in [SECURITY.md](SECURITY.md).
 ## Testing and quality
 
 - Framework: `unittest`, with local HTTP servers, a simulated adapter layer and Qt's offscreen platform.
-- The stabilized suite contains **274 tests**. The [verification report](FINAL_VERIFICATION_REPORT.md) records the Python and OS matrix, crash-recovery results, and regression checks.
+- Stable v10.5.x verification recorded **274 tests**. See [Project achievements](#project-achievements) for the development count and the [verification report](FINAL_VERIFICATION_REPORT.md) for the evidence.
 - Covers the HTTP engine, ranges and resume, the scheduler and simulated multi-adapter runs, torrent flows, integrity, database recovery, theming, responsive layout of every page and dialog, and the security regressions.
 - Real display DPI scaling, multi-adapter hardware and torrent swarms remain unverified.
 
@@ -254,9 +269,9 @@ PowerShell users can run `$env:QT_QPA_PLATFORM = 'offscreen'` before the test co
 
 ### Simulated network benchmark
 
-![Bar chart of median utilization across six simulated network scenarios, ranging from 81.6% to 96.6%](docs/assets/benchmark-utilization.png)
+![Development dashboard with utilization history, matched download speeds, six scenario results, test counts and resource overhead](docs/assets/benchmark-utilization.svg)
 
-All 30 transfers passed SHA-256 verification in the five-trial Windows loopback benchmark. See the [benchmark report](PERFORMANCE_BENCHMARK.md) for throughput, payload sizes and measurement limits.
+The dashboard separates milestone history from the matched Linux startup-read comparison. The [benchmark report](PERFORMANCE_BENCHMARK.md) preserves the earlier Windows results and records the workload, tradeoffs and measurement limits for each comparison.
 
 ## Project structure
 
