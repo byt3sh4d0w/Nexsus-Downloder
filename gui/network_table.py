@@ -173,10 +173,13 @@ class NetworkTable(FitTable):
             self._fitting = False
 
     def widths(self):
-        header = self.horizontalHeader()
         text = self.fontMetrics().horizontalAdvance
+        heading = self.horizontalHeader().fontMetrics().horizontalAdvance
         samples = ("Adapter", "255.255.255.255", "1000 Mbps", "", "9999 ms", "999.9 MB/s", "Retry", "", "")
-        minimum = {c: max(header.sectionSizeHint(c), text(sample) + NETWORK_TEXT_PAD) for c, sample in enumerate(samples)}
+        # Native header size hints can include the platform's default section width.
+        # Base each width on its actual label and content instead.
+        minimum = {c: max(heading(self.HEADERS[c]) + NETWORK_TEXT_PAD, text(sample) + NETWORK_TEXT_PAD)
+                   for c, sample in enumerate(samples)}
         button_width = max(max(b.minimumWidth(), b.sizeHint().width()) for b in self._action_examples)
         minimum[C_ACT] = max(minimum[C_ACT], button_width + 14)
         for col, states in ((C_INET, ("ONLINE", "UNVERIFIED", "DISABLED", "NO INTERNET", "DISCONNECTED")),

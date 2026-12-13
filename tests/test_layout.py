@@ -80,6 +80,14 @@ class NetworkActionButtons(unittest.TestCase):
     def test_action_column_fits_the_styled_button(self):
         self.check(1366, 11, "QPushButton#netRowAction { padding-left: 70px; padding-right: 70px; }")
 
+    def test_large_native_header_hints_do_not_push_out_the_action_column(self):
+        table = self.check(980)
+        with mock.patch.object(table.horizontalHeader(), "sectionSizeHint", return_value=200):
+            table.fit()
+        self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+        right = table.columnViewportPosition(ACTION) + table.columnWidth(ACTION)
+        self.assertLessEqual(right, table.viewport().width())
+
     def test_low_priority_columns_drop_before_action_is_cut(self):
         t = self.win.net_table
         original_limits = t.minimumWidth(), t.maximumWidth()
