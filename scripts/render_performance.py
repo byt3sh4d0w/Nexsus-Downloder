@@ -21,7 +21,7 @@ def render(data):
     scenarios_y = target_y + 46
     tests_y = scenarios_y + 81 + 33 * len(cases)
     resources_y = tests_y + 55 + 24 * len(counts)
-    height = resources_y + 209
+    height = resources_y + 232
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="{height}" viewBox="0 0 960 {height}" role="img" aria-labelledby="title desc">',
              '<title id="title">Nexus Downloader development performance</title>',
              '<desc id="desc">Linux loopback utilization history, matched throughput, individual scenario utilization, test counts and measured overhead.</desc>',
@@ -81,7 +81,10 @@ def render(data):
         text(300, y, f"{a:{fmt}} → {b:{fmt}}", 14)
     verified = stabilization["verified_transfers"]
     checks = stabilization["push_checks"] + stabilization["pull_request_checks"]
-    text(30, height - 56, f"{verified}/{verified} stabilization transfers passed SHA-256   •   {checks} hosted checks passed", 14, "#a9bbd6")
+    archives = data["source_archive_verification"]
+    files = archives["tracked_files"]
+    text(30, height - 79, f"{verified}/{verified} stabilization transfers passed SHA-256   •   {checks}/{checks} hosted checks passed", 14, "#a9bbd6")
+    text(30, height - 56, f'{archives["version"]} source archives matched {files}/{files} tracked files', 14, "#a9bbd6")
     text(30, height - 33, "Loopback measurements. CPU and RSS include the simulator.", 14, "#a9bbd6")
     return "\n".join([*parts, "</svg>", ""])
 
@@ -93,6 +96,8 @@ def render_readme(data, document):
     sustained_low, sustained_high = stabilization["sustained_utilization"]
     verified = stabilization["verified_transfers"]
     push, pr = stabilization["push_checks"], stabilization["pull_request_checks"]
+    archives = data["source_archive_verification"]
+    files = archives["tracked_files"]
     summary = (
         f'The best matched optimization milestone reached **{comparison["mean_candidate"]:.2f}% mean simulated utilization** '
         f'across six scenario medians, up from **{comparison["mean_control"]:.2f}%** in the matched control. '
@@ -100,8 +105,9 @@ def render_readme(data, document):
         f'about **{sustained_low}–{sustained_high}%** of the simulated caps through the middle of the payload.\n\n'
         f'All **{comparison["verified_transfers"]}** transfers in the original matched comparison and **{verified}/{verified}** '
         f'subsequent stabilization transfers passed SHA-256. Phase 3 passed **{count} regression tests** with zero skips '
-        f'and **{push + pr} hosted checks** across its push and pull-request workflows. '
-        '[Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#phase-3-stabilization-for-pr-7)'
+        f'and **{push + pr}/{push + pr} hosted checks** across its push and pull-request workflows. '
+        f'Both {archives["version"]} source archives matched **{files}/{files} tracked files** at the release commit. '
+        '[Benchmark report](PERFORMANCE_BENCHMARK.md#phase-3-stabilization) · [Verification report](FINAL_VERIFICATION_REPORT.md#v1060-publication-verification)'
     )
     rendered, replacements = re.subn(MARKER, lambda match: match[1] + summary + match[2], document, flags=re.S)
     if replacements != 1:

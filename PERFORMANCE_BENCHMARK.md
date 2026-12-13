@@ -333,6 +333,10 @@ Physical multi-uplink throughput and physical disk overhead remain
 unmeasured. Actual utilization depends on network conditions, server
 limits, operating-system routing and file size.
 
+The v10.6.0 release records these Phase 3 measurements. Both source archives
+matched the 119 tracked files at `0f6b88d`.
+[Publication verification](FINAL_VERIFICATION_REPORT.md#v1060-publication-verification)
+
 Three paired trials per workload compared 64 KiB with 128 KiB startup reads
 under the same short-response gate. All 12 files passed SHA-256.
 

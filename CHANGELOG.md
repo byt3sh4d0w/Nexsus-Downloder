@@ -2,7 +2,9 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [10.6.0]
+## [10.6.0] — 2026-12-13
+
+Published from commit `0f6b88d`. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
 
 - Rebalance HTTP workers across eligible adapters within the configured connection budget.
 - Reassign slow tails to spare workers, split active ranges without overlapping writes, and size pending ranges before issuing requests.

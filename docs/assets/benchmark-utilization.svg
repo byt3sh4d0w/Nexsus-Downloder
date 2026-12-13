@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1062" viewBox="0 0 960 1062" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1085" viewBox="0 0 960 1085" role="img" aria-labelledby="title desc">
 <title id="title">Nexus Downloader development performance</title>
 <desc id="desc">Linux loopback utilization history, matched throughput, individual scenario utilization, test counts and measured overhead.</desc>
-<rect width="960" height="1062" rx="18" fill="#101a2b"/>
+<rect width="960" height="1085" rx="18" fill="#101a2b"/>
 <text x="30" y="47" font-family="system-ui, sans-serif" font-size="26" fill="#e4edf8">Development performance</text>
 <text x="30" y="73" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Arch Linux, Python 3.13.18. Matched loopback trials, three per scenario and build.</text>
 <text x="30" y="111" font-family="system-ui, sans-serif" font-size="19" fill="#e4edf8">Utilization history</text>
@@ -102,6 +102,7 @@
 <text x="300" y="932" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">33.5 → 46.5</text>
 <text x="30" y="956" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">Sustained peak RSS, MiB</text>
 <text x="300" y="956" font-family="system-ui, sans-serif" font-size="14" fill="#e4edf8">275.7 → 275.8</text>
-<text x="30" y="1006" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">82/82 stabilization transfers passed SHA-256   •   16 hosted checks passed</text>
-<text x="30" y="1029" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Loopback measurements. CPU and RSS include the simulator.</text>
+<text x="30" y="1006" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">82/82 stabilization transfers passed SHA-256   •   16/16 hosted checks passed</text>
+<text x="30" y="1029" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">v10.6.0 source archives matched 119/119 tracked files</text>
+<text x="30" y="1052" font-family="system-ui, sans-serif" font-size="14" fill="#a9bbd6">Loopback measurements. CPU and RSS include the simulator.</text>
 </svg>
