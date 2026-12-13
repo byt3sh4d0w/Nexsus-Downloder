@@ -1,84 +1,28 @@
-# Coding Agent Rules — Nexus Downloader v10.5
+# Coding agent rules
 
-These rules apply to every coding agent and contributor working in this repository.
+Codex, Antigravity, OpenCode and Kilo Code share these rules. Start with the [current development checkpoint](DEVELOPMENT_PROGRESS.md#current-development-checkpoint) for the active version, commands, optional skills and verification evidence.
 
-## 1. Source of truth
+## Scope and source of truth
 
-Read `PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `DATA_SOURCES.md`, `SECURITY_MODEL.md`, and `TEST_PLAN.md` before substantial changes. If they conflict with observed code or user-approved requirements, document the discrepancy and update the relevant document deliberately. Do not silently invent features.
+- Check the repository, branch, working tree and worktrees before changes. Preserve existing user work and inspect the code, callers and tests that govern the task.
+- Read [PRD](PRD.md), [design](DESIGN.md), [architecture](ARCHITECTURE.md), [database](DATABASE.md), [API](API.md), [data sources](DATA_SOURCES.md), [security model](SECURITY_MODEL.md) and [test plan](TEST_PLAN.md) before substantial changes. Resolve documented discrepancies against the implementation and approved requirements.
+- Preserve PySide6, the HTTP engine, SQLite and libtorrent boundaries, along with settings, history, partial files and backward compatibility. Keep HTTP scheduling separate from torrent networking. Obtain approval before starting Phase 4, optimizing the engine further, or changing architecture, platform support, licensing ownership or privileged network settings.
 
-## 2. Inspect before changing
+## Implementation and verification
 
-- Confirm repository root, branch, Git status, and existing user changes.
-- Read the relevant source, tests, dependencies, and callers before editing.
-- Reproduce bugs and identify the root cause before implementing fixes.
-- Record baseline results and distinguish historical issues from currently reproduced defects.
-- Never assume a previous agent's report is correct without checking evidence.
+1. Establish a baseline and reproduce defects before fixing them. Explain the root cause and add a regression for each confirmed bug.
+2. Make the smallest correct change. Use explicit state transitions, bounded operations and validated inputs. Keep network and large file operations off the Qt GUI thread. Preserve keyboard access, reduced motion, accessible status indicators and safe persisted defaults. Use real backend data for metrics.
+3. Review the diff, find and fix defects, and review again. Run focused tests first and related checks at meaningful milestones. Require two consecutive substantive reviews with no new actionable defects. For performance work, compare equivalent workloads and record the environment and measurement limits.
+4. Preserve test thresholds and report actual results, including failures and skips. Reuse successful evidence where it still applies. Use deterministic loopback fixtures, preserve test isolation, and investigate hangs before changing a timeout. Run `git diff --check` and inspect Git status before finishing.
 
-## 3. Preserve architecture and features
+## Security and integrity
 
-- Keep the PySide6 desktop architecture, HTTP engine, SQLite persistence, and libtorrent integration unless an approved and evidence-based change is required.
-- Do not rewrite working subsystems or replace the app with React/Electron/web technology.
-- Preserve user data, existing settings, download history, partial files, and backward compatibility.
-- Protect the v10.5 adaptive multi-network scheduler; changes require regression tests and benchmark evidence.
-- Do not conflate torrent networking with HTTP multi-range aggregation.
+- Preserve TLS and destination checks, range status and header validation, exclusive write ownership, atomic publication and SHA-256 verification when a digest is supplied.
+- Guard paths and cleanup. Preserve exact byte coverage and resumable checkpoints. Keep timeouts, retries, concurrency and shutdown bounded. System-wide counters alone cannot prove adapter participation.
+- Keep secrets out of source and logs. Inspect dependency and platform compatibility before adding dependencies. Coding tools such as FreeLLMAPI MCP are separate from runtime dependencies. Claim inference only after observing a successful call.
+- Preserve copyright, license and attribution notices. Follow the [security model](SECURITY_MODEL.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-## 4. Code quality
+## Documentation and Git
 
-- Follow existing naming and formatting conventions.
-- Keep functions cohesive and avoid unnecessary abstraction/dependencies.
-- Prefer explicit state transitions and type/shape checks at boundaries.
-- Avoid broad silent exception swallowing in critical logic.
-- Keep UI rendering separate from network scheduling and persistence.
-- Do not block the Qt GUI thread with network or large file operations.
-
-## 5. Network and file correctness
-
-- Preserve TLS verification.
-- Validate HTTP range status and headers before writing data.
-- Prevent overlapping writes, unsafe path traversal, accidental overwrite, and deletion of unrelated files.
-- Use bounded retries, timeouts, concurrency, and shutdown waits.
-- Verify final output size and hash where applicable.
-- Do not claim a network interface contributed based only on its system-wide counters.
-- Do not modify OS routes, firewall, VPN, or privileged settings without explicit user approval.
-
-## 6. UI, animation, and settings
-
-- All metrics must come from real backend state; no fake production values.
-- Animations must be bounded, optional/reduced-motion-aware, and must not block transfers or the event loop.
-- Centralize palette/theme tokens. Persist new settings using the existing settings mechanism with safe defaults.
-- Theme changes must not interrupt active downloads.
-- Maintain keyboard accessibility, focus visibility, readable contrast, and non-color-only status indicators.
-
-## 7. Dependencies and configuration
-
-- Inspect `requirements.txt` and platform compatibility before adding dependencies.
-- Do not hardcode credentials or commit tokens.
-- FreeLLMAPI MCP is a coding-environment tool, not a runtime app dependency.
-- Verify a real inference call before claiming FreeLLMAPI was used. If unavailable, report the limitation.
-
-## 8. Testing
-
-- Follow systematic debugging and test-driven development.
-- Add a regression test for each confirmed bug.
-- Do not skip/delete/soften tests to obtain a green run.
-- Do not claim unexecuted tests passed.
-- Use local deterministic servers/simulators for protocol and scheduling tests.
-- Label simulated benchmarks separately from real hardware measurements.
-- Test supported Python versions and Qt offscreen behavior where available.
-- If a test hangs, capture evidence and identify the blocking operation rather than merely raising timeouts.
-
-## 9. Git/change discipline
-
-- Preserve uncommitted changes and inspect the diff.
-- Never run destructive resets, delete the original repository, rewrite history, or force-push.
-- Do not push without authorization.
-- Run `git diff --check` and inspect `git status` before finalizing.
-- Keep changes scoped and explain deviations.
-
-## 10. Documentation and reporting
-
-- Update documentation when behavior, settings, limits, or requirements change.
-- Report exact files, commands, environment, pass/fail/skip counts, and unresolved risks.
-- Separate verified facts, assumptions, simulations, and untested claims.
-- Never claim official MIT certification; verify copyright ownership and third-party license obligations.
-- Ask for approval when a decision affects architecture, supported platforms, licensing ownership, or destructive behavior.
+- Update the README and relevant documentation with verified behavior or results. Use `docs/performance-data.json` and `scripts/render_performance.py` to synchronize the dashboard. Keep simulated measurements separate from physical results and preserve benchmark history.
+- Use the protected pull request workflow for changes to main. Follow authorization for pushing and merging, and obtain explicit approval before publishing a release or deleting a branch. Preserve existing release tags. Avoid forced pushes, history rewrites and destructive resets.

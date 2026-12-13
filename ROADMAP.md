@@ -3,14 +3,10 @@
 Nothing under "Planned" or "Experimental" is implemented unless it says so.
 
 ## Implemented
-See the feature list in [README.md](README.md). Verified on Linux (Python 3.12/3.13, headless) only.
-
-## Work in progress
-- Windows verification of the full test suite (Python 3.12 and 3.13).
-- Reading real-adapter statistics for the Networks page instead of only scheduler-measured rates.
+See the feature list in [README.md](README.md). The v10.6.0 hosted matrix passed on Windows, Linux and macOS with Python 3.12 and 3.13. [Release verification](FINAL_VERIFICATION_REPORT.md#v1060-publication-verification)
 
 ## Planned
-- Windows + Linux CI matrix; packaged builds (PyInstaller evaluated only after the app is verified on each OS).
+- Packaged builds and platform-specific installer verification.
 - User-supplied checksum field (SHA-256) per download.
 - Per-adapter throughput that also covers single-connection jobs.
 - Optional file-type icon palette per theme; keyboard-navigation pass over the download table.
