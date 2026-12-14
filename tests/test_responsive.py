@@ -134,7 +134,11 @@ class PageLayouts(unittest.TestCase):
             for r in range(table.rowCount()):
                 for c in (3, 7):
                     status = table.cellWidget(r, c)
-                    self.assertGreaterEqual(status.width(), status.sizeHint().width())
+                    caption, compact = status.display_text()
+                    self.assertTrue(caption.strip("…"), "status has a readable caption at the current size")
+                    self.assertTrue(status.toolTip(), "status retains its complete explanation")
+                    if not compact:
+                        self.assertGreaterEqual(status.width(), status.sizeHint().width())
                     self.assertGreaterEqual(status.height(), status.sizeHint().height())
             self.assertGreaterEqual(action.width(), action.sizeHint().width())
         original_limits = table.minimumWidth(), table.maximumWidth()

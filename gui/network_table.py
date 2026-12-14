@@ -47,6 +47,13 @@ class StatusBadge(QWidget):
     def sizeHint(self):
         return self.dimensions(self.font(), self.status, self.compact)
 
+    def display_text(self):
+        compact = self.compact or self.width() < self.dimensions(self.font(), self.status).width()
+        text = self.SHORT_TEXT.get(self.status, self.status.title()) if compact else self.status.title()
+        inset = 22 if compact else 37
+        metrics = QFontMetrics(self.text_font(self.font()))
+        return metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(0, self.width() - inset)), compact
+
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -54,18 +61,18 @@ class StatusBadge(QWidget):
         color = QColor(STATUS_COLORS.get(self.status, "#8b929c"))
         bg = QColor(color)
         bg.setAlpha(32)
-        hint = self.sizeHint()
+        text, compact = self.display_text()
+        hint = self.dimensions(self.font(), self.status, compact)
         height = min(self.height() - 4, hint.height() - 4)
         rect = QRect(4, (self.height() - height) // 2, min(self.width(), hint.width()) - 8, height)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(bg)
         p.drawRoundedRect(rect, height / 2, height / 2)
-        if not self.compact:
+        if not compact:
             p.setBrush(color)
             p.drawEllipse(QRect(rect.left() + 9, rect.center().y() - 3, 6, 6))
         p.setPen(color)
-        text_rect = rect.adjusted(7, 0, -7, 0) if self.compact else rect.adjusted(21, 0, -8, 0)
-        text = self.SHORT_TEXT.get(self.status, self.status.title()) if self.compact else self.status.title()
+        text_rect = rect.adjusted(7, 0, -7, 0) if compact else rect.adjusted(21, 0, -8, 0)
         p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
         p.end()
 
@@ -135,6 +142,8 @@ class NetworkTable(FitTable):
         super().__init__(parent)
         for col in (C_INET, C_STATE, C_ACT):
             self.setItemDelegateForColumn(col, NetworkCellDelegate(self))
+        for col, name in enumerate(self.HEADERS):
+            self.horizontalHeaderItem(col).setToolTip(name)
         self._fit_timer = QTimer(self)
         self._fit_timer.setSingleShot(True)
         self._fit_timer.timeout.connect(self.fit)
@@ -212,8 +221,8 @@ class NetworkTable(FitTable):
     def compact_widths(self, minimum):
         widths = dict(minimum)
         heading = self.horizontalHeader().fontMetrics().horizontalAdvance
-        for col in (C_NET, C_IP, C_USED):
-            widths[col] = heading(self.HEADERS[col]) + 14
+        for col, label in ((C_NET, "Network"), (C_IP, "IP"), (C_USED, "Used")):
+            widths[col] = heading(label) + 14
         for col in (C_INET, C_STATE):
             widths[col] = max(heading(self.HEADERS[col]) + 14, self.badge_width(col, compact=True))
         return widths
