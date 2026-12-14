@@ -14,11 +14,13 @@
 
 </div>
 
-> GitHub Actions tests Python 3.12 and 3.13 on Windows, Linux and macOS. The gallery was captured on Linux with Qt’s offscreen renderer. See the [verification report](FINAL_VERIFICATION_REPORT.md) for results and platform limits.
+> GitHub Actions tests Python 3.12 and 3.13 on Windows, Linux and macOS. The gallery was captured on Linux, including native Wayland captures of the Networks page. See the [verification report](FINAL_VERIFICATION_REPORT.md) for results and platform limits.
 
 ## About the project
 
 **v10.6.0** is the latest stable release. It includes the Phase 3 adaptive HTTP engine for Windows, Linux and macOS. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
+
+The upcoming **v10.6.1** focuses on the Networks page layout, adapter discovery and connection status. Live Wi-Fi was verified on Arch Linux. USB tethering was tested with fixtures. Physical USB tethering remains unverified. [Changelog](CHANGELOG.md)
 
 Nexus Downloader is a Python desktop application for people who download large files and want more control than a browser gives them: pausing and resuming, several connections per file, a clear queue, and a view of what each network adapter is doing. It also manages torrents in the same window.
 
