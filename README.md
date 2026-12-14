@@ -100,7 +100,7 @@ Short capture of three downloads running against a local test server (real appli
 
 Higher-quality version: [`docs/assets/project-demo.mp4`](docs/assets/project-demo.mp4). An interactive step-through of the download lifecycle and the trust boundaries: [`docs/visual-workflow/index.html`](docs/visual-workflow/index.html) (open it in a browser; it is a static page).
 
-Download screenshots use a throttled local test server. The Networks screenshot uses an adapter fixture. Physical multi-uplink operation and a torrent capture with live peers remain unverified.
+Download screenshots use a throttled local test server. The Networks screenshots use adapter fixtures. In the [compact Arch Linux view](docs/assets/networks-compact.png), visible headings remain readable and the Network tooltip contains the values from hidden columns. Physical multi-uplink operation and a torrent capture with live peers remain unverified.
 
 ## How Nexus Downloader works
 

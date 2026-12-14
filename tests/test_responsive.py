@@ -154,6 +154,26 @@ class PageLayouts(unittest.TestCase):
             table.setMinimumWidth(original_limits[0])
             table.setMaximumWidth(original_limits[1])
 
+    def test_compact_network_headers_fit_the_native_style_hints(self):
+        w = self.win
+        w.nav_buttons["networks"].click()
+        table = w.net_table
+        limits = table.minimumWidth(), table.maximumWidth()
+        try:
+            table.setFixedWidth(636)
+            w._apply_network_update(self.infos, True)
+            TN.pump(0.15)
+            header = table.horizontalHeader()
+            self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+            self.assertTrue(table.cellWidget(0, 3).compact)
+            for col in range(table.columnCount()):
+                if not table.isColumnHidden(col):
+                    self.assertGreaterEqual(table.columnWidth(col), header.sectionSizeHint(col),
+                                            table.horizontalHeaderItem(col).text())
+        finally:
+            table.setMinimumWidth(limits[0])
+            table.setMaximumWidth(limits[1])
+
     def test_network_filters_shared_by_table_combiner_and_sidebar(self):
         w = self.win
         w.nav_buttons["networks"].click()

@@ -8,6 +8,10 @@
   historical screenshot status could have reflected the previous probe's
   single endpoint or a transient failure. The historical cause is unverified.
   Stable v10.6.0 benchmark figures and the hybrid scheduler are unchanged.
+- Native Arch Linux Wayland verification found that the compact **Used** heading
+  was elided in a 908 px tile. Compact widths now include Qt's styled header
+  padding. Live Wi-Fi and the default filter passed, along with fixture-based
+  USB tethering, reconnects, app disable/re-enable, and probe grace.
 - The latest stable release is **v10.6.0** at `0f6b88d48feaf3967ef53d299be9105ba4646a13`.
   The protected `main` baseline for this checkpoint is `a3e22f1`, the publication-documentation merge.
   Fetch and run `git rev-parse origin/main` for the current tip after this checkpoint merges.

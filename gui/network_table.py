@@ -220,11 +220,11 @@ class NetworkTable(FitTable):
 
     def compact_widths(self, minimum):
         widths = dict(minimum)
-        heading = self.horizontalHeader().fontMetrics().horizontalAdvance
-        for col, label in ((C_NET, "Network"), (C_IP, "IP"), (C_USED, "Used")):
-            widths[col] = heading(label) + 14
+        header = self.horizontalHeader()
+        for col in (C_NET, C_IP, C_USED):
+            widths[col] = header.sectionSizeFromContents(col).width()
         for col in (C_INET, C_STATE):
-            widths[col] = max(heading(self.HEADERS[col]) + 14, self.badge_width(col, compact=True))
+            widths[col] = max(header.sectionSizeFromContents(col).width(), self.badge_width(col, compact=True))
         return widths
 
     def badge_width(self, col, compact=False):
