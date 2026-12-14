@@ -41,7 +41,8 @@ class StatusBadge(QWidget):
     def dimensions(cls, font, status, compact=False):
         metrics = QFontMetrics(cls.text_font(font))
         text = cls.SHORT_TEXT.get(status, status.title()) if compact else status.title()
-        return QSize(max(78, metrics.horizontalAdvance(text) + 40), max(26, metrics.height() + 8))
+        padding = 22 if compact else 40
+        return QSize(max(48 if compact else 78, metrics.horizontalAdvance(text) + padding), max(26, metrics.height() + 8))
 
     def sizeHint(self):
         return self.dimensions(self.font(), self.status, self.compact)
@@ -59,10 +60,11 @@ class StatusBadge(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(bg)
         p.drawRoundedRect(rect, height / 2, height / 2)
-        p.setBrush(color)
-        p.drawEllipse(QRect(rect.left() + 9, rect.center().y() - 3, 6, 6))
+        if not self.compact:
+            p.setBrush(color)
+            p.drawEllipse(QRect(rect.left() + 9, rect.center().y() - 3, 6, 6))
         p.setPen(color)
-        text_rect = rect.adjusted(21, 0, -8, 0)
+        text_rect = rect.adjusted(7, 0, -7, 0) if self.compact else rect.adjusted(21, 0, -8, 0)
         text = self.SHORT_TEXT.get(self.status, self.status.title()) if self.compact else self.status.title()
         p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
         p.end()
@@ -226,7 +228,8 @@ class NetworkTable(FitTable):
                   "ACTIVE", "DIAGNOSTIC") if compact else (
                       ("ONLINE", "UNVERIFIED", "DISABLED", "NO INTERNET", "DISCONNECTED", "UNKNOWN")
                       if col == C_INET else ("ACTIVE", "DIAGNOSTIC", "DISABLED", "DISCONNECTED", "NO INTERNET"))
-        return max(StatusBadge.dimensions(font, status, compact).width() for font in fonts for status in states) + 2
+        # Some styles inset index widgets by the item's horizontal padding.
+        return max(StatusBadge.dimensions(font, status, compact).width() for font in fonts for status in states) + 24
 
     def widths(self):
         text = self.fontMetrics().horizontalAdvance

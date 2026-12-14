@@ -115,13 +115,19 @@ class NetworkActionButtons(unittest.TestCase):
     def test_fit_measures_badges_with_their_widget_font(self):
         table = self.check(1920)
         badge = table.cellWidget(0, 3)
+        original_font = badge.font()
         font = badge.font()
         font.setPixelSize(30)
-        badge.setFont(font)
-        badge.set_status("DISCONNECTED")
-        table.fit()
-        TN.pump(0.1)
-        self.assertGreaterEqual(table.columnWidth(3), badge.sizeHint().width())
+        try:
+            badge.setFont(font)
+            badge.set_status("DISCONNECTED")
+            table.fit()
+            TN.pump(0.1)
+            self.assertGreaterEqual(table.columnWidth(3), badge.sizeHint().width())
+        finally:
+            badge.setFont(original_font)
+            badge.set_status("ONLINE")
+            table.fit()
 
     def test_low_priority_columns_drop_before_action_is_cut(self):
         t = self.win.net_table
