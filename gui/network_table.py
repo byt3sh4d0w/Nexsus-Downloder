@@ -16,7 +16,7 @@ class StatusBadge(QWidget):
     """Table status pill. Its geometry and paint share the same text metrics."""
 
     SHORT_TEXT = {"UNVERIFIED": "Check", "NO INTERNET": "Off", "DISCONNECTED": "Down",
-                  "DIAGNOSTIC": "Info", "DISABLED": "Off", "UNKNOWN": "—"}
+                  "DIAGNOSTIC": "Info", "DISABLED": "Off", "UNKNOWN": "—", "ONLINE": "On", "ACTIVE": "Up"}
 
     def __init__(self, status="QUEUED", parent=None):
         super().__init__(parent)
@@ -211,11 +211,22 @@ class NetworkTable(FitTable):
         widths = dict(minimum)
         heading = self.horizontalHeader().fontMetrics().horizontalAdvance
         for col in (C_NET, C_IP, C_USED):
-            widths[col] = heading(self.HEADERS[col]) + 20
-        for col, states in ((C_INET, ("ONLINE", "UNVERIFIED")), (C_STATE, ("ACTIVE", "DISCONNECTED"))):
-            badge = max(StatusBadge.dimensions(self.font(), s, compact=True).width() for s in states)
-            widths[col] = max(heading(self.HEADERS[col]) + 20, badge + 2)
+            widths[col] = heading(self.HEADERS[col]) + 14
+        for col in (C_INET, C_STATE):
+            widths[col] = max(heading(self.HEADERS[col]) + 14, self.badge_width(col, compact=True))
         return widths
+
+    def badge_width(self, col, compact=False):
+        fonts = [self.font()]
+        for row in range(self.rowCount()):
+            badge = self.cellWidget(row, col)
+            if badge is not None and badge.font() not in fonts:
+                fonts.append(badge.font())
+        states = ("ONLINE", "UNVERIFIED", "DISABLED", "NO INTERNET", "DISCONNECTED", "UNKNOWN",
+                  "ACTIVE", "DIAGNOSTIC") if compact else (
+                      ("ONLINE", "UNVERIFIED", "DISABLED", "NO INTERNET", "DISCONNECTED", "UNKNOWN")
+                      if col == C_INET else ("ACTIVE", "DIAGNOSTIC", "DISABLED", "DISCONNECTED", "NO INTERNET"))
+        return max(StatusBadge.dimensions(font, status, compact).width() for font in fonts for status in states) + 2
 
     def widths(self):
         text = self.fontMetrics().horizontalAdvance
@@ -227,10 +238,8 @@ class NetworkTable(FitTable):
                    for c, sample in enumerate(samples)}
         button_width = max(max(b.minimumWidth(), b.sizeHint().width()) for b in self._action_examples)
         minimum[C_ACT] = max(minimum[C_ACT], button_width + 14)
-        for col, states in ((C_INET, ("ONLINE", "UNVERIFIED", "DISABLED", "NO INTERNET", "DISCONNECTED")),
-                            (C_STATE, ("ACTIVE", "DIAGNOSTIC", "DISABLED", "DISCONNECTED", "NO INTERNET"))):
-            pill = max(StatusBadge.dimensions(self.font(), s).width() for s in states)
-            minimum[col] = max(minimum[col], pill + 2)
+        for col in (C_INET, C_STATE):
+            minimum[col] = max(minimum[col], self.badge_width(col))
         name = minimum.pop(C_NET)
         used = minimum.pop(C_USED)
         return (minimum, name, max(name, text("USB mobile tethering") + NETWORK_TEXT_PAD),

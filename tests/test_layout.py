@@ -103,7 +103,7 @@ class NetworkActionButtons(unittest.TestCase):
 
     def test_wide_font_metrics_keep_actions_and_full_status_tooltips_at_980(self):
         table = self.check(980)
-        measured = ({1: 225, 2: 147, 3: 198, 4: 121, 5: 160, 7: 198, 8: 119}, 121, 290, 95, 381)
+        measured = ({1: 255, 2: 165, 3: 198, 4: 135, 5: 180, 7: 198, 8: 133}, 135, 330, 105, 435)
         with mock.patch.object(table, "widths", return_value=measured):
             table.fit()
         self.assertEqual(table.horizontalScrollBar().maximum(), 0)
@@ -111,6 +111,17 @@ class NetworkActionButtons(unittest.TestCase):
         badge = table.cellWidget(0, 3)
         self.assertTrue(badge.compact)
         self.assertEqual(badge.toolTip(), "Online")
+
+    def test_fit_measures_badges_with_their_widget_font(self):
+        table = self.check(1920)
+        badge = table.cellWidget(0, 3)
+        font = badge.font()
+        font.setPixelSize(30)
+        badge.setFont(font)
+        badge.set_status("DISCONNECTED")
+        table.fit()
+        TN.pump(0.1)
+        self.assertGreaterEqual(table.columnWidth(3), badge.sizeHint().width())
 
     def test_low_priority_columns_drop_before_action_is_cut(self):
         t = self.win.net_table
