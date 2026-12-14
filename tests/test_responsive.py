@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication
 from core.network_monitor import NetworkInfo
 import test_nexus as TN
 from gui import main_window as M
+from gui.network_table import C_ACT, C_INET, C_IP, C_NET, C_STATE, C_USED
 
 SIZES = [(980, 640), (1024, 768), (1280, 720), (1440, 900), (1920, 1080)]
 
@@ -154,22 +155,23 @@ class PageLayouts(unittest.TestCase):
             table.setMinimumWidth(original_limits[0])
             table.setMaximumWidth(original_limits[1])
 
-    def test_compact_network_headers_fit_the_native_style_hints(self):
+    def test_compact_used_heading_fits_its_styled_width(self):
         w = self.win
         w.nav_buttons["networks"].click()
         table = w.net_table
         limits = table.minimumWidth(), table.maximumWidth()
         try:
-            table.setFixedWidth(636)
             w._apply_network_update(self.infos, True)
-            TN.pump(0.15)
             header = table.horizontalHeader()
+            fixed, name_min, _, used_min, _ = table.widths()
+            compact = table.compact_widths({**fixed, C_NET: name_min, C_USED: used_min})
+            compact[C_USED] = header.sectionSizeFromContents(C_USED).width()
+            needed = sum(compact[c] for c in (C_NET, C_IP, C_INET, C_USED, C_STATE, C_ACT))
+            table.setFixedWidth(needed + 2 * table.frameWidth() + 2)
+            TN.pump(0.15)
             self.assertEqual(table.horizontalScrollBar().maximum(), 0)
-            self.assertTrue(table.cellWidget(0, 3).compact)
-            for col in range(table.columnCount()):
-                if not table.isColumnHidden(col):
-                    self.assertGreaterEqual(table.columnWidth(col), header.sectionSizeHint(col),
-                                            table.horizontalHeaderItem(col).text())
+            self.assertTrue(table.cellWidget(0, C_INET).compact)
+            self.assertGreaterEqual(table.columnWidth(C_USED), header.sectionSizeHint(C_USED))
         finally:
             table.setMinimumWidth(limits[0])
             table.setMaximumWidth(limits[1])

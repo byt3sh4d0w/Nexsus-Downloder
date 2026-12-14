@@ -6,6 +6,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from core.network_monitor import NetworkInfo
@@ -104,7 +105,8 @@ class NetworkActionButtons(unittest.TestCase):
     def test_wide_font_metrics_keep_actions_and_full_status_tooltips_at_980(self):
         table = self.check(980)
         measured = ({1: 255, 2: 165, 3: 198, 4: 135, 5: 180, 7: 198, 8: 133}, 135, 330, 105, 435)
-        with mock.patch.object(table, "widths", return_value=measured):
+        with (mock.patch.object(table, "widths", return_value=measured),
+              mock.patch.object(table.horizontalHeader(), "sectionSizeFromContents", return_value=QSize(200, 24))):
             table.fit()
         self.assertEqual(table.horizontalScrollBar().maximum(), 0)
         self.assertLessEqual(table.columnViewportPosition(ACTION) + table.columnWidth(ACTION), table.viewport().width())

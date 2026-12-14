@@ -191,6 +191,14 @@ class NetworkTable(FitTable):
                 compact_widths = self.compact_widths(minimum)
                 compact_total = sum(compact_widths[c] for c in minimum if c not in hidden)
                 if compact_total <= available:
+                    # Give headings spare width only after all essential columns fit.
+                    header = self.horizontalHeader()
+                    for col in (C_USED, C_NET, C_IP, C_INET, C_STATE):
+                        styled = min(preferred[col], header.sectionSizeFromContents(col).width())
+                        extra = max(0, styled - compact_widths[col])
+                        if compact_total + extra <= available:
+                            compact_widths[col] += extra
+                            compact_total += extra
                     address_extra = min(minimum[C_IP] - compact_widths[C_IP], available - compact_total)
                     compact_widths[C_IP] += max(0, address_extra)
                     minimum = compact_widths
@@ -220,11 +228,11 @@ class NetworkTable(FitTable):
 
     def compact_widths(self, minimum):
         widths = dict(minimum)
-        header = self.horizontalHeader()
-        for col in (C_NET, C_IP, C_USED):
-            widths[col] = header.sectionSizeFromContents(col).width()
+        heading = self.horizontalHeader().fontMetrics().horizontalAdvance
+        for col, label in ((C_NET, "Network"), (C_IP, "IP"), (C_USED, "Used")):
+            widths[col] = heading(label) + 14
         for col in (C_INET, C_STATE):
-            widths[col] = max(header.sectionSizeFromContents(col).width(), self.badge_width(col, compact=True))
+            widths[col] = max(heading(self.HEADERS[col]) + 14, self.badge_width(col, compact=True))
         return widths
 
     def badge_width(self, col, compact=False):

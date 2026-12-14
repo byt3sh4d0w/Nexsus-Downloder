@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 ## [Unreleased] — v10.6.1
 
 - Cap the Networks name column, reserve space for badges and action buttons, and update existing rows in place during periodic refreshes.
-- Size compact Networks columns from Qt's styled header widths so headings such as **Used** stay readable.
+- Use spare space in compact Networks columns to show complete headings while keeping the action buttons visible.
 - Filter adapter discovery using OS interface types, link state and IPv4 addresses. Keep connected adapters disabled in Nexus visible, and add **Show all adapters** for diagnostics.
 - Keep link state separate from the source-bound internet probes. Display **Unverified** for inconclusive results and briefly retain eligibility after a successful probe.
 
