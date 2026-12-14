@@ -101,6 +101,17 @@ class NetworkActionButtons(unittest.TestCase):
         self.assertEqual(table.viewport().width(), viewport_width)
         self.assertEqual(table.columnWidth(0), name_width)
 
+    def test_wide_font_metrics_keep_actions_and_full_status_tooltips_at_980(self):
+        table = self.check(980)
+        measured = ({1: 225, 2: 147, 3: 198, 4: 121, 5: 160, 7: 198, 8: 119}, 121, 290, 95, 381)
+        with mock.patch.object(table, "widths", return_value=measured):
+            table.fit()
+        self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+        self.assertLessEqual(table.columnViewportPosition(ACTION) + table.columnWidth(ACTION), table.viewport().width())
+        badge = table.cellWidget(0, 3)
+        self.assertTrue(badge.compact)
+        self.assertEqual(badge.toolTip(), "Online")
+
     def test_low_priority_columns_drop_before_action_is_cut(self):
         t = self.win.net_table
         original_limits = t.minimumWidth(), t.maximumWidth()

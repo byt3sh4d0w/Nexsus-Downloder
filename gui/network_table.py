@@ -15,9 +15,13 @@ C_NET, C_IP, C_LINK, C_INET, C_LAT, C_SPEED, C_USED, C_STATE, C_ACT = range(9)
 class StatusBadge(QWidget):
     """Table status pill. Its geometry and paint share the same text metrics."""
 
+    SHORT_TEXT = {"UNVERIFIED": "Check", "NO INTERNET": "Off", "DISCONNECTED": "Down",
+                  "DIAGNOSTIC": "Info", "DISABLED": "Off", "UNKNOWN": "—"}
+
     def __init__(self, status="QUEUED", parent=None):
         super().__init__(parent)
         self.status = str(status or "QUEUED").upper()
+        self.compact = False
         self.setMinimumHeight(26)
 
     def set_status(self, status):
@@ -34,12 +38,13 @@ class StatusBadge(QWidget):
         return reduced
 
     @classmethod
-    def dimensions(cls, font, status):
+    def dimensions(cls, font, status, compact=False):
         metrics = QFontMetrics(cls.text_font(font))
-        return QSize(max(78, metrics.horizontalAdvance(status.title()) + 40), max(26, metrics.height() + 8))
+        text = cls.SHORT_TEXT.get(status, status.title()) if compact else status.title()
+        return QSize(max(78, metrics.horizontalAdvance(text) + 40), max(26, metrics.height() + 8))
 
     def sizeHint(self):
-        return self.dimensions(self.font(), self.status)
+        return self.dimensions(self.font(), self.status, self.compact)
 
     def paintEvent(self, _event):
         p = QPainter(self)
@@ -58,7 +63,8 @@ class StatusBadge(QWidget):
         p.drawEllipse(QRect(rect.left() + 9, rect.center().y() - 3, 6, 6))
         p.setPen(color)
         text_rect = rect.adjusted(21, 0, -8, 0)
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.status.title())
+        text = self.SHORT_TEXT.get(self.status, self.status.title()) if self.compact else self.status.title()
+        p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
         p.end()
 
 
@@ -113,9 +119,9 @@ class FitTable(QTableWidget):
             self.fit()
 
 
-class ActionCellDelegate(QStyledItemDelegate):
+class NetworkCellDelegate(QStyledItemDelegate):
     def updateEditorGeometry(self, editor, option, index):
-        # Give the button wrapper the full cell. Its layout owns the button margins.
+        # Badges and button wrappers handle their own padding.
         editor.setGeometry(option.rect)
 
 
@@ -125,7 +131,8 @@ class NetworkTable(FitTable):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setItemDelegateForColumn(C_ACT, ActionCellDelegate(self))
+        for col in (C_INET, C_STATE, C_ACT):
+            self.setItemDelegateForColumn(col, NetworkCellDelegate(self))
         self._fit_timer = QTimer(self)
         self._fit_timer.setSingleShot(True)
         self._fit_timer.timeout.connect(self.fit)
@@ -167,11 +174,27 @@ class NetworkTable(FitTable):
                 if sum(minimum[c] for c in range(len(minimum)) if c not in hidden) <= available:
                     break
                 hidden.add(col)
-            # At very small widths, retain every column and let the user scroll.
             used = sum(minimum[c] for c in range(len(minimum)) if c not in hidden)
+            compact = False
             if used > available:
-                hidden.clear()
-                used = sum(minimum)
+                compact_widths = self.compact_widths(minimum)
+                compact_total = sum(compact_widths[c] for c in minimum if c not in hidden)
+                if compact_total <= available:
+                    address_extra = min(minimum[C_IP] - compact_widths[C_IP], available - compact_total)
+                    compact_widths[C_IP] += max(0, address_extra)
+                    minimum = compact_widths
+                    used = compact_total + max(0, address_extra)
+                    compact = True
+                else:
+                    # A viewport smaller than the essential columns can scroll to every value.
+                    hidden.clear()
+                    used = sum(minimum.values())
+            for row in range(self.rowCount()):
+                for col in (C_INET, C_STATE):
+                    badge = self.cellWidget(row, col)
+                    if badge is not None and badge.compact != compact:
+                        badge.compact = compact
+                        badge.update()
             for col in range(len(self.HEADERS)):
                 width = minimum[col]
                 if self.isColumnHidden(col) != (col in hidden):
@@ -183,6 +206,16 @@ class NetworkTable(FitTable):
                     used += extra
         finally:
             self._fitting = False
+
+    def compact_widths(self, minimum):
+        widths = dict(minimum)
+        heading = self.horizontalHeader().fontMetrics().horizontalAdvance
+        for col in (C_NET, C_IP, C_USED):
+            widths[col] = heading(self.HEADERS[col]) + 20
+        for col, states in ((C_INET, ("ONLINE", "UNVERIFIED")), (C_STATE, ("ACTIVE", "DISCONNECTED"))):
+            badge = max(StatusBadge.dimensions(self.font(), s, compact=True).width() for s in states)
+            widths[col] = max(heading(self.HEADERS[col]) + 20, badge + 2)
+        return widths
 
     def widths(self):
         text = self.fontMetrics().horizontalAdvance
