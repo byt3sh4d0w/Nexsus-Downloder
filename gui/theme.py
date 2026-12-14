@@ -104,6 +104,7 @@ def _status_colors():
         "PAUSED": WARN, "STOPPED": S_STOPPED, "COMPLETED": SUCCESS, "ONLINE": SUCCESS,
         "ERROR": DANGER, "NO INTERNET": DANGER, "QUEUED": S_QUEUED, "METADATA": S_META,
         "CHECKING": S_QUEUED, "DISABLED": S_META, "DISCONNECTED": FAINT, "RETRYING": S_RETRY,
+        "UNVERIFIED": WARN,
     }
 
 
@@ -551,7 +552,10 @@ class NetworkCombiner(QWidget):
         parts = [f"HTTP download throughput {self._fmt_rate(self.total_rate)}"]
         for a in self.adapters:
             r = a.get("rate")
-            parts.append(f"{a.get('name') or 'Adapter'}: " + ("not measured" if r is None else self._fmt_rate(r)))
+            status = a.get("internet") or a.get("state")
+            details = [status.title()] if status else []
+            details.append("not measured" if r is None else self._fmt_rate(r))
+            parts.append(f"{a.get('name') or 'Adapter'}: " + " · ".join(details))
         if self.unattributed > 0:
             parts.append(f"{self._fmt_rate(self.unattributed)} not attributed to an adapter")
         parts.append(f"Torrent traffic {self._fmt_rate(self.torrent_rate)}, shown separately")
@@ -602,7 +606,7 @@ class NetworkCombiner(QWidget):
         node_r = 28
 
         # Draw left-hand adapter paths into the combiner
-        usable = [a for a in self.adapters if a.get("enabled", True) and a.get("state") != "DISCONNECTED"]
+        usable = sorted(self.adapters, key=lambda a: not a.get("enabled", True) or a.get("state") == "DISCONNECTED")
         if not usable:
             usable = [{"name": "No active adapters", "rate": 0.0, "state": "DISCONNECTED"}]
 
@@ -614,7 +618,8 @@ class NetworkCombiner(QWidget):
             sy = start_y + idx * path_y_spacing
             sx = 20.0
             rate = a.get("rate", 0.0)
-            active = (rate or 0) > 0 and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING")
+            active = (a.get("enabled", True) and (rate or 0) > 0
+                      and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING"))
 
             # Curved path from adapter to combiner
             path = QPainterPath()
@@ -649,7 +654,12 @@ class NetworkCombiner(QWidget):
             f = p.font()
             f.setPointSize(9)
             p.setFont(f)
-            p.drawText(int(sx), int(sy + 12), self._fmt_rate(rate))
+            status = a.get("internet") or a.get("state")
+            p.drawText(int(sx), int(sy + 12), status.title() if status and rate is None else self._fmt_rate(rate))
+
+        if len(usable) > n_paths:
+            p.setPen(QPen(muted_q, 1))
+            p.drawText(20, h - 12, f"+{len(usable) - n_paths} in the adapter table")
 
         # Central combiner symbol
         p.setPen(QPen(accent_q if self.total_rate > 0 else border_q, 2))

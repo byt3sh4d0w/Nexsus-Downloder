@@ -8,10 +8,10 @@ This document distinguishes measured application data from system-level observat
 
 | Data | Source | Meaning and limitations |
 |---|---|---|
-| Interface names and link state | `psutil.net_if_stats()` | OS-reported interface metadata; does not prove Internet reachability |
+| Interface names, types and link state | `psutil.net_if_stats()`, Qt interface types, Linux carrier and device metadata | OS-reported adapter state and classification. Internet reachability is measured separately. |
 | Interface addresses | `psutil.net_if_addrs()` | Current address list; current implementation selects IPv4 for source binding |
 | Interface receive counters | `psutil.net_io_counters(pernic=True)` | Total interface traffic from all applications, not Nexus-only payload |
-| Reachability | Source-bound TCP connection probe in `NetworkMonitor.test_one()` | Tests a particular source IP reaching the probe host; probe host availability affects result |
+| Reachability | Source-bound TCP probes in `NetworkMonitor.test_one()` | Tests whether the selected IPv4 source can connect to either endpoint. A failed attempt can reflect DNS, routing, endpoint availability or local network conditions. |
 | Probe latency | `time.perf_counter()` around TCP connect | Connection-establishment latency to the probe endpoint, not general Internet latency |
 | Download bytes/rates | HTTP download worker and scheduler observations | Use for download-specific metrics when correctly attributed to the active job |
 | Adapter range throughput | `RangeScheduler` observations in `core/scheduler.py` | Measured bytes over a sliding time window; affected by active workers and observation duration |

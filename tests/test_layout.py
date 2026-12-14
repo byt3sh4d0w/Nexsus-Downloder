@@ -6,6 +6,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from core.network_monitor import NetworkInfo
@@ -61,7 +62,9 @@ class NetworkActionButtons(unittest.TestCase):
             TN.pump(0.1)
         self.assertFalse(t.isColumnHidden(ACTION), "the Action column itself is never dropped")
         right = t.columnViewportPosition(ACTION) + t.columnWidth(ACTION)
-        self.assertLessEqual(right, t.viewport().width(), f"Action column inside the visible area at width {width}")
+        self.assertLessEqual(right, t.viewport().width(),
+                             f"Action inside the viewport at {width}; widths {[t.columnWidth(c) for c in range(9)]}, "
+                             f"measured minimums {t.widths()}")
         for r in range(t.rowCount()):
             cell = t.cellWidget(r, ACTION); b = cell.findChild(QPushButton)
             self.assertGreaterEqual(b.width(), b.sizeHint().width(), "button is not squeezed below its natural width")
@@ -79,6 +82,54 @@ class NetworkActionButtons(unittest.TestCase):
 
     def test_action_column_fits_the_styled_button(self):
         self.check(1366, 11, "QPushButton#netRowAction { padding-left: 70px; padding-right: 70px; }")
+
+    def test_large_native_header_hints_do_not_push_out_the_action_column(self):
+        table = self.check(980)
+        with mock.patch.object(table.horizontalHeader(), "sectionSizeHint", return_value=200):
+            table.fit()
+        self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+        right = table.columnViewportPosition(ACTION) + table.columnWidth(ACTION)
+        self.assertLessEqual(right, table.viewport().width())
+
+    def test_adapter_refresh_refits_even_without_a_viewport_resize(self):
+        table = self.check(1920)
+        viewport_width = table.viewport().width()
+        name_width = table.columnWidth(0)
+        table.setColumnWidth(0, name_width + 100)
+        self.assertEqual(table.columnWidth(0), name_width + 100)
+        self.win._apply_network_update([info("Ethernet 2", True), info("Wi-Fi", False)], False)
+        TN.pump(0.1)
+        self.assertEqual(table.viewport().width(), viewport_width)
+        self.assertEqual(table.columnWidth(0), name_width)
+
+    def test_wide_font_metrics_keep_actions_and_full_status_tooltips_at_980(self):
+        table = self.check(980)
+        measured = ({1: 255, 2: 165, 3: 198, 4: 135, 5: 180, 7: 198, 8: 133}, 135, 330, 105, 435)
+        with (mock.patch.object(table, "widths", return_value=measured),
+              mock.patch.object(table.horizontalHeader(), "sectionSizeFromContents", return_value=QSize(200, 24))):
+            table.fit()
+        self.assertEqual(table.horizontalScrollBar().maximum(), 0)
+        self.assertLessEqual(table.columnViewportPosition(ACTION) + table.columnWidth(ACTION), table.viewport().width())
+        badge = table.cellWidget(0, 3)
+        self.assertTrue(badge.compact)
+        self.assertEqual(badge.toolTip(), "Online")
+
+    def test_fit_measures_badges_with_their_widget_font(self):
+        table = self.check(1920)
+        badge = table.cellWidget(0, 3)
+        original_font = badge.font()
+        font = badge.font()
+        font.setPixelSize(30)
+        try:
+            badge.setFont(font)
+            badge.set_status("DISCONNECTED")
+            table.fit()
+            TN.pump(0.1)
+            self.assertGreaterEqual(table.columnWidth(3), badge.sizeHint().width())
+        finally:
+            badge.setFont(original_font)
+            badge.set_status("ONLINE")
+            table.fit()
 
     def test_low_priority_columns_drop_before_action_is_cut(self):
         t = self.win.net_table
