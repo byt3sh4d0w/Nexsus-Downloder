@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-[![Latest stable release v10.6.0](https://img.shields.io/badge/stable-v10.6.0-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
+[![Latest stable release v10.6.1](https://img.shields.io/badge/stable-v10.6.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -18,9 +18,9 @@
 
 ## About the project
 
-**v10.6.0** is the latest stable release. It includes the Phase 3 adaptive HTTP engine for Windows, Linux and macOS. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
+**v10.6.1** is the latest stable release for Windows, Linux and macOS. It improves the Networks page layout, adapter discovery and connection status. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)
 
-The upcoming **v10.6.1** focuses on the Networks page layout, adapter discovery and connection status. Live Wi-Fi was verified on Arch Linux. USB tethering was tested with fixtures. Physical USB tethering remains unverified. [Changelog](CHANGELOG.md)
+The tagged release passed 312 regression tests with zero skips on hosted Linux. Live Wi-Fi was verified on Arch Linux. USB tethering was tested with fixtures. Physical USB tethering remains unverified. [Changelog](CHANGELOG.md)
 
 Nexus Downloader is a Python desktop application for people who download large files and want more control than a browser gives them: pausing and resuming, several connections per file, a clear queue, and a view of what each network adapter is doing. It also manages torrents in the same window.
 

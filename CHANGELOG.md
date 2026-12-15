@@ -2,7 +2,9 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [10.6.1] — pending publication
+## [10.6.1] — 2026-12-15
+
+Published from commit `67985f6`. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)
 
 - Cap the Networks name column, reserve space for badges and action buttons, and update existing rows in place during periodic refreshes.
 - Use spare space in compact Networks columns to show complete headings while keeping the action buttons visible.
