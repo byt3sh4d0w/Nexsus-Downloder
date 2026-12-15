@@ -58,6 +58,54 @@ def verify_transfer(profile: Path) -> None:
             thread.join(5)
 
 
+def verify_torrent(profile: Path) -> None:
+    import libtorrent as lt
+    from core.torrent import TorrentManager
+
+    seed_path = profile / "seed"
+    seed_path.mkdir()
+    name = "fixture.bin"
+    payload = bytes(range(256)) * 4096
+    (seed_path / name).write_bytes(payload)
+    storage = lt.file_storage()
+    lt.add_files(storage, str(seed_path / name))
+    torrent = lt.create_torrent(storage, piece_size=65536, flags=lt.create_torrent.v1_only)
+    lt.set_piece_hashes(torrent, str(seed_path))
+    metadata = profile / "fixture.torrent"
+    metadata.write_bytes(lt.bencode(torrent.generate()))
+
+    seed = lt.session({"listen_interfaces": "127.0.0.1:0", "enable_dht": False,
+                       "enable_lsd": False, "enable_upnp": False, "enable_natpmp": False})
+    params = lt.add_torrent_params()
+    params.ti = lt.torrent_info(str(metadata))
+    params.save_path = str(seed_path)
+    seed_handle = seed.add_torrent(params)
+    deadline = time.monotonic() + 10
+    while not (seed.listen_port() and seed_handle.status().is_seeding):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Bundled libtorrent seeder did not become ready")
+        time.sleep(0.05)
+
+    destination = profile / "torrent-download"
+    manager = TorrentManager(0, cache_dir=profile / "resume", enable_discovery=False)
+    try:
+        key, handle = manager.add(str(metadata), str(destination), paused=True)
+        if not manager.is_paused(key):
+            raise RuntimeError("Bundled torrent failed to start paused")
+        manager.resume(key)
+        handle.connect_peer(("127.0.0.1", seed.listen_port()))
+        deadline = time.monotonic() + 20
+        while manager.status(key).state != "SEEDING":
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Bundled torrent download timed out")
+            time.sleep(0.05)
+        if (destination / name).read_bytes() != payload:
+            raise RuntimeError("Bundled torrent payload did not match")
+    finally:
+        manager.shutdown()
+        seed.pause()
+
+
 def run_smoke(report: str, started: float) -> None:
     report_path = Path(report).resolve()
     with tempfile.TemporaryDirectory(prefix="nexus-package-smoke-") as folder:
@@ -117,6 +165,8 @@ def run_smoke(report: str, started: float) -> None:
                         "fixture_cpu_seconds": round(cpu_seconds(process) - transfer_cpu, 4),
                         "fixture_end_rss_bytes": process.memory_info().rss,
                     }
+                    verify_torrent(profile)
+                    result["torrent_loopback"] = "passed"
                 except Exception:
                     result = {"status": "failed", "traceback": traceback.format_exc()}
                 report_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

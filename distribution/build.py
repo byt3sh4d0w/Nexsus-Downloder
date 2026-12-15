@@ -117,7 +117,7 @@ def build() -> None:
         app = DIST / f"{NAME}.app"
         info_path = app / "Contents/Info.plist"
         info = plistlib.loads(info_path.read_bytes())
-        info.update(CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION)
+        info.update(CFBundleShortVersionString=VERSION, CFBundleVersion=VERSION, LSMinimumSystemVersion="15.0")
         info_path.write_bytes(plistlib.dumps(info))
         subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)

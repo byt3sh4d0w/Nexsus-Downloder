@@ -23,7 +23,7 @@ The scripts write checksums, smoke reports, notices and a Python dependency inve
 
 ## Verification and release gates
 
-The packaged smoke test uses a temporary profile and checks window rendering, theme application, Networks visibility, adapter enumeration, libtorrent initialization, SQLite history, settings writes, icon decoding, certificate-store loading and a loopback HTTP download with expected SHA-256. It is distinct from physical adapter, transfer, crash-recovery and desktop installation testing. It records Python-entry-to-window latency and process RSS. These are point samples and do not establish cold startup, idle CPU or download overhead.
+The packaged smoke test uses a temporary profile and checks window rendering, theme application, Networks visibility, adapter enumeration, libtorrent initialization, SQLite history, settings writes, icon decoding, certificate-store loading and a loopback HTTP download with expected SHA-256. It also adds a local torrent paused, resumes it, and verifies the downloaded bytes against a loopback seeder. It is distinct from physical adapter, transfer, crash-recovery and desktop installation testing. It records Python-entry-to-window latency and process RSS. These are point samples and do not establish cold startup, idle CPU or download overhead.
 
 Use the packaging workflow artifacts for review. Publish only after all required binaries, notices, source availability and native checks are verified. USB tethering and physical independent uplinks require suitable hardware. The existing simulated performance records remain in [PERFORMANCE_BENCHMARK.md](../PERFORMANCE_BENCHMARK.md).
 
