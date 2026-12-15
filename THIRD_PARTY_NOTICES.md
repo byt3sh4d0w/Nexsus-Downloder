@@ -11,7 +11,7 @@ has the separate permission documented below.
 | PySide6 | >=6.5 | LGPL-3.0 (with Qt Company licensing options for commercial use) | The Qt Company / PySide6 Contributors |
 | httpx | >=0.25 | Apache-2.0 | Encode / httpx contributors |
 | psutil | >=5.9 | BSD-3-Clause | Giampaolo Rodolà |
-| libtorrent | >=2.0.9 | Boost Software License-1.0 | Arvid Norberg / libtorrent contributors |
+| libtorrent | >=2.0.9 | BSD-3-Clause | Arvid Norberg / libtorrent contributors |
 
 ### Notes
 
@@ -22,7 +22,7 @@ has the separate permission documented below.
 - **httpx**: Apache-2.0. Includes the Apache License text; see the package's `LICENSE` file
   when installed.
 - **psutil**: BSD-3-Clause. See the package's `LICENSE` file when installed.
-- **libtorrent**: Boost Software License-1.0. See the package's `LICENSE` file when
+- **libtorrent**: BSD-3-Clause. See the package's `LICENSE` file when
   installed. If libtorrent cannot be installed (e.g. on a Python version without a wheel)
   the app starts without it and the Torrents tab explains why — no data is lost.
 

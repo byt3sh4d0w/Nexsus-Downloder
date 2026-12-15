@@ -1,0 +1,131 @@
+name: packaging
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/packaging.yml'
+      - 'distribution/**'
+      - 'core/**'
+      - 'database/**'
+      - 'gui/**'
+      - 'assets/**'
+      - 'requirements*.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaging-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, os: Windows, arch: X64, artifact: windows-x64}
+          - {runner: ubuntu-22.04, os: Linux, arch: X64, artifact: linux-x86_64}
+          - {runner: macos-15, os: macOS, arch: ARM64, artifact: macos-arm64}
+          - {runner: macos-15-intel, os: macOS, arch: X64, artifact: macos-x86_64}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check runner platform
+        shell: bash
+        run: |
+          test "$RUNNER_OS" = "${{ matrix.os }}"
+          test "$RUNNER_ARCH" = "${{ matrix.arch }}"
+          uname -a
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          python-version: '3.12.16'
+          enable-cache: true
+          cache-dependency-glob: distribution/requirements-build.txt
+      - name: Install pinned build dependencies
+        shell: bash
+        run: |
+          uv venv --python 3.12.16 .venv-packaging
+          if [ "$RUNNER_OS" = Windows ]; then
+            bindir="$PWD/.venv-packaging/Scripts"
+            interpreter="$bindir/python.exe"
+            path_entry=$(cygpath -w "$bindir")
+          else
+            bindir="$PWD/.venv-packaging/bin"
+            interpreter="$bindir/python"
+            path_entry="$bindir"
+          fi
+          uv pip sync --python "$interpreter" --only-binary :all: distribution/requirements-build.txt
+          uv pip check --python "$interpreter"
+          printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
+      - name: System Qt and AppImage dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 libglib2.0-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 xvfb squashfs-tools
+          bash distribution/fetch-appimage-tools.sh "$RUNNER_TEMP/nexus-appimage"
+      - name: Run the existing suite against the packaging lock
+        if: runner.os == 'Linux'
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          python -m unittest tests.test_adapters tests.test_appearance tests.test_collection_guard tests.test_combiner tests.test_integrity tests.test_layout tests.test_multinet tests.test_network_buttons tests.test_nexus tests.test_ratelimit tests.test_regressions tests.test_security_fixes tests.test_torrent_flow tests.test_torrent tests.test_ui
+          python -m unittest tests.test_responsive
+      - name: Build frozen application
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/distribution
+          python distribution/build.py 2>&1 | tee build/distribution/pyinstaller.log
+      - name: Windows installer and portable validation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $compiler)) { throw "Inno Setup 6 compiler unavailable" }
+          python distribution/package.py --inno-setup $compiler
+      - name: Linux AppImage validation on X11
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a env QT_QPA_PLATFORM=xcb python distribution/package.py \
+            --appimagetool "$RUNNER_TEMP/nexus-appimage/appimagetool" \
+            --appimage-runtime "$RUNNER_TEMP/nexus-appimage/runtime-x86_64"
+          python -c 'import json; from pathlib import Path; v=json.loads(Path("dist/packages/linux-elf-compatibility.json").read_text()); assert tuple(map(int, v["highest_bundled_ELF_glibc_requirement"].split("."))) <= (2, 35), v'
+      - name: Build and smoke-test the Arch package in Arch Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/build/distribution/arch:/package" archlinux:base-devel bash -euc '
+            chown -R nobody /package
+            runuser -u nobody -- bash -euc "cd /package && makepkg --nodeps --noconfirm"
+            pacman -Qip /package/*.pkg.tar.zst
+            bsdtar -tf /package/*.pkg.tar.zst | awk '"'"'/^usr\/bin\/nexus-downloader$/{found=1} END{exit !found}'"'"'
+            pacman -Syu --noconfirm
+            pacman -U --noconfirm /package/*.pkg.tar.zst
+            runuser -u nobody -- env QT_QPA_PLATFORM=offscreen nexus-downloader --packaging-smoke /package/arch-installed-smoke.json
+            pacman -R --noconfirm nexus-downloader
+            chown -R "$1:$2" /package
+          ' -- "$(id -u)" "$(id -g)"
+          cp build/distribution/arch/*.pkg.tar.zst dist/packages/
+          cp build/distribution/arch/arch-installed-smoke.json dist/packages/
+          python distribution/package.py --checksums-only
+      - name: macOS disk image and GUI validation
+        if: runner.os == 'macOS'
+        run: python distribution/package.py
+      - name: Upload verified packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: nexus-${{ matrix.artifact }}
+          path: dist/packages/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: packaging-logs-${{ matrix.artifact }}
+          path: |
+            build/distribution/pyinstaller.log
+            build/distribution/work/**/warn-*.txt
+            dist/packages/*smoke.json

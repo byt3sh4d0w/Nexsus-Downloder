@@ -182,6 +182,8 @@ docs/                assets, diagrams, interactive workflow page
 
 ## Installation
 
+For v10.7.0 packaging work and native build instructions, see [Cross-platform packaging](docs/PACKAGING.md). The published stable release continues to use the source installation steps below.
+
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 
 **New users (download the latest version)**

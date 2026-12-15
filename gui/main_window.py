@@ -1978,7 +1978,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def run():
+def run(on_ready=None):
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
@@ -1986,7 +1986,11 @@ def run():
     font = QFont(); font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"]); font.setPointSize(10)
     app.setFont(font)
     apply_theme(app, load_settings())
-    window = MainWindow(); window.show(); sys.exit(app.exec())
+    window = MainWindow()
+    window.show()
+    if on_ready is not None:
+        QTimer.singleShot(0, lambda: on_ready(app, window))
+    sys.exit(app.exec())
 
 
 def apply_theme(app, settings=None):

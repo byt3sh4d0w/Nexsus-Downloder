@@ -399,3 +399,14 @@ sample only. The detector stays advisory and adds no probe requests. See
 for adapter and storage measurements outside the simulator.
 
 The README dashboard uses [the verified figures](docs/performance-data.json).
+
+## v10.7.0 packaging measurements
+
+These Arch Linux Wayland samples use Python 3.12.16, PySide6 6.12.1, and the same isolated GUI and 1 MiB loopback HTTP fixture. The source launch uses the v10.7.0 candidate. The v10.6.1 release contained 1,922,692 bytes of tracked application source and icons, excluding Python and dependencies. The packaging work did not change the measured Phase 3 transfer scenarios above.
+
+| Launch | Python entry to visible window | RSS after a one-second startup idle sample | CPU during that sample | CPU for the HTTP fixture |
+| --- | ---: | ---: | ---: | ---: |
+| Source, median of three | 0.365 s | 135.43 MiB | 2.90% of one core | 0.01 s |
+| AppImage, single sample | 0.301 s | 132.68 MiB | 9.84% of one core | 0.03 s |
+
+The startup timer excludes AppImage extraction and executable bootstrapping. The first source sample took 0.580 s and OS caches were not reset. The single packaged sample and the small fixture cannot establish a steady-state performance change, production transfer overhead or cold-start timing. Physical multi-uplink throughput remains unverified.

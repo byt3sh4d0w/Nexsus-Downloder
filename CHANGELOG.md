@@ -2,6 +2,11 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
+## [Unreleased] — v10.7.0
+
+- Add native packaging recipes for Windows installer and portable builds, Linux AppImage and Arch builds, and separate Apple Silicon and Intel disk images.
+- Pin the build environment and include packaged smoke checks, SHA-256 manifests and dependency notices.
+
 ## [10.6.1] — 2026-12-15
 
 Published from commit `67985f6`. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)

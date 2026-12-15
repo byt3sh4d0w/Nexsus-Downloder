@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nexus Downloader
+Comment=Manage HTTP and BitTorrent downloads
+Exec=nexus-downloader
+Icon=nexus-downloader
+Terminal=false
+Categories=Network;FileTransfer;

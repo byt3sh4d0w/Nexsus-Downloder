@@ -2,6 +2,8 @@
 
 ## Current development checkpoint
 
+- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. See [packaging procedures and verification limits](docs/PACKAGING.md).
+
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,
   probe feedback and table layout. On the Linux investigation host, `wlo1`
