@@ -2,12 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [Unreleased] — v10.6.1
+## [10.6.1] — pending publication
 
 - Cap the Networks name column, reserve space for badges and action buttons, and update existing rows in place during periodic refreshes.
 - Use spare space in compact Networks columns to show complete headings while keeping the action buttons visible.
 - Filter adapter discovery using OS interface types, link state and IPv4 addresses. Keep connected adapters disabled in Nexus visible, and add **Show all adapters** for diagnostics.
 - Keep link state separate from the source-bound internet probes. Display **Unverified** for inconclusive results and briefly retain eligibility after a successful probe.
+- Verified the Networks layout and live Wi-Fi on Arch Linux Wayland. USB tethering and reconnection were exercised with fixtures. Physical USB tethering remains unverified.
 
 ## [10.6.0] — 2026-12-13
 
