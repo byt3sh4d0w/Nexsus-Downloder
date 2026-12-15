@@ -14,9 +14,11 @@
   buttons, then uses spare space for full headings. Live Wi-Fi and the default
   filter passed, along with fixture-based USB tethering, reconnects, app
   disable/re-enable, and probe grace. Physical USB tethering remains unverified.
-- The latest stable release is **v10.6.0** at `0f6b88d48feaf3967ef53d299be9105ba4646a13`.
-  Fetch and run `git rev-parse origin/main` for the current protected tip.
-  [Release and source archives](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.0)
+- The latest stable release is **v10.6.1** at `67985f6`. All 16 CI checks passed
+  on PR #12, and all eight post-merge checks passed. Hosted Linux ran 312
+  regression tests with zero skips. Each source archive matched all 120 tracked
+  files byte-for-byte. Fetch and run `git rev-parse origin/main` for the current
+  protected tip. [Release and source archives](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)
 - Phase 3 is complete. The merged `improve/v10.6-hybrid-adaptive-engine` branch was removed locally and remotely after verifying its ancestry, PR dependencies and worktree status. Phase 4 and further engine optimization require approval.
 - Open the same repository in Codex, Antigravity, OpenCode or Kilo Code. Ask the agent to read [AGENTS.md](AGENTS.md) and this checkpoint before working. Use [AGENT_WORKFLOW_PROMPTS.md](AGENT_WORKFLOW_PROMPTS.md) when task-specific guidance is needed.
 
