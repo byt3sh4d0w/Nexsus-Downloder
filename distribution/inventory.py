@@ -4,8 +4,10 @@ import hashlib
 import importlib.metadata as metadata
 import json
 import os
+import platform
 import shutil
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -56,9 +58,20 @@ def record(notices: Path) -> None:
     bundle = app if app.is_dir() else DIST / NAME
     collected = ast.literal_eval((WORK / "work" / NAME / "COLLECT-00.toc").read_text(encoding="utf-8"))[0]
     by_filename = defaultdict(set)
+    by_path = defaultdict(set)
+    entrypoints = set()
     for destination, source, kind in collected:
-        if kind in {"BINARY", "EXTENSION", "EXECUTABLE"}:
-            by_filename[Path(destination).name].add(Path(source).resolve())
+        if kind not in {"BINARY", "EXTENSION", "EXECUTABLE"}:
+            continue
+        origin = Path(source).resolve()
+        by_filename[Path(destination).name].add(origin)
+        if kind == "EXECUTABLE":
+            entrypoints.add(origin)
+        for base in (bundle, bundle / "_internal", bundle / "Contents/MacOS",
+                     bundle / "Contents/Frameworks", bundle / "Contents/Resources"):
+            candidate = base / destination
+            if candidate.is_file():
+                by_path[candidate.resolve()].add(origin)
 
     wheels = {}
     for name in RUNTIME:
@@ -68,6 +81,7 @@ def record(notices: Path) -> None:
 
     records = []
     origins = {}
+    python_home = Path(sys.base_prefix).resolve()
     for parent, directories, names in os.walk(bundle, followlinks=False):
         for name in sorted([*directories, *names]):
             path = Path(parent) / name
@@ -77,7 +91,7 @@ def record(notices: Path) -> None:
                 continue
             if not path.is_file() or not binary_file(path):
                 continue
-            candidates = by_filename[name]
+            candidates = by_path.get(path.resolve()) or by_filename[name]
             origin = {"kind": "unresolved"}
             if len(candidates) == 1:
                 source = next(iter(candidates))
@@ -85,6 +99,10 @@ def record(notices: Path) -> None:
                     if source in wheels:
                         package, version = wheels[source]
                         resolution = {"kind": "wheel", "package": package, "version": version}
+                    elif source in entrypoints:
+                        resolution = {"kind": "application-executable", "bootloader_version": metadata.version("pyinstaller")}
+                    elif source.is_relative_to(python_home):
+                        resolution = {"kind": "python-runtime-distribution", "python_version": platform.python_version()}
                     else:
                         resolution = dpkg_source(source, notices) or {"kind": "toolchain-or-unresolved"}
                     origins[source] = {"source_filename": source.name, **resolution}
