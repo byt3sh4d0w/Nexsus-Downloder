@@ -120,8 +120,9 @@ def macos() -> None:
         try:
             bundle = mount / app.name
             run("codesign", "--verify", "--deep", "--strict", str(bundle))
-            run("lipo", "-verify_arch", arch, str(bundle / "Contents/MacOS" / NAME))
-            smoke(bundle / "Contents/MacOS" / NAME, f"macos-{arch}")
+            executable = bundle / "Contents/MacOS" / NAME
+            run("lipo", str(executable), "-verify_arch", arch)
+            smoke(executable, f"macos-{arch}")
         finally:
             run("hdiutil", "detach", str(mount), timeout=90)
 
