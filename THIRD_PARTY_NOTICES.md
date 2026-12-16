@@ -1,30 +1,72 @@
-# Third-Party Notices — Nexus Downloader v10.5
+# Third-Party Notices — Nexus Downloader v10.7.0
 
 Ayush Sharma's original Nexus Downloader application code is released under the MIT License
 (see `LICENSE`). Each dependency retains its own license and copyright. The bundled logo
 has the separate permission documented below.
 
-## Direct dependencies (`requirements.txt`)
+## Packaged runtime components
 
-| Package | Version (minimum) | License | Copyright |
-|---|---|---|---|
-| PySide6 | >=6.5 | LGPL-3.0 (with Qt Company licensing options for commercial use) | The Qt Company / PySide6 Contributors |
-| httpx | >=0.25 | Apache-2.0 | Encode / httpx contributors |
-| psutil | >=5.9 | BSD-3-Clause | Giampaolo Rodolà |
-| libtorrent | >=2.0.9 | BSD-3-Clause | Arvid Norberg / libtorrent contributors |
+The v10.7.0 native packages use the hash-locked Python 3.12.16 wheels in
+`distribution/requirements-build.txt`. Source installations may use newer compatible
+versions allowed by `requirements.txt`. Package notices archives include the upstream
+license files collected from each wheel and the pinned texts under `distribution/licenses`.
+
+| Component | Pinned version | License | Upstream / source | Copyright notice |
+|---|---:|---|---|---|
+| PySide6-Essentials (Qt 6 libraries, plugins and QML modules) | 6.12.1 | LGPL-3.0-only (also offered upstream under GPL-2.0-only, GPL-3.0-only or commercial terms) | https://pypi.org/project/PySide6-Essentials/6.12.1/ · https://download.qt.io/official_releases/qt/6.12/6.12.1/ | The Qt Company and PySide6 contributors |
+| shiboken6 (PySide6 bindings) | 6.12.1 | LGPL-3.0-only (also offered upstream under GPL-2.0-only, GPL-3.0-only or commercial terms) | https://pypi.org/project/shiboken6/6.12.1/ · https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.1 | The Qt Company and PySide6 contributors |
+| httpx | 0.29.0 | BSD-3-Clause | https://pypi.org/project/httpx/0.29.0/ | Encode and httpx contributors |
+| httpcore | 1.0.9 | BSD-3-Clause | https://pypi.org/project/httpcore/1.0.9/ | Encode and httpcore contributors |
+| anyio | 4.16.0 | MIT | https://pypi.org/project/anyio/4.16.0/ | Alex Grönholm and anyio contributors |
+| certifi | 2026.11.20 | MPL-2.0 | https://pypi.org/project/certifi/2026.11.20/ | Kenneth Reitz and certifi contributors |
+| h11 | 0.16.0 | MIT | https://pypi.org/project/h11/0.16.0/ | Nathaniel J. Smith and h11 contributors |
+| idna | 3.22 | BSD-3-Clause | https://pypi.org/project/idna/3.22/ | Kim Davies and idna contributors |
+| psutil | 7.2.2 | BSD-3-Clause | https://pypi.org/project/psutil/7.2.2/ | Giampaolo Rodolà and psutil contributors |
+| libtorrent (Python bindings and libtorrent-rasterbar) | 2.1.3 | BSD-3-Clause | https://github.com/arvidn/libtorrent/tree/v2.1.3 | Arvid Norberg and libtorrent contributors |
+| typing-extensions | 4.16.0 | PSF-2.0 | https://pypi.org/project/typing-extensions/4.16.0/ | Python Software Foundation and typing-extensions contributors |
+
+Bundled runtime and packaging components:
+
+| Component | Pinned version | License | Upstream / source | Notes |
+|---|---:|---|---|---|
+| CPython runtime and bundled extension modules | 3.12.16 | PSF-2.0 plus bundled library licenses | https://www.python.org/downloads/release/python-31216/ | Includes OpenSSL, SQLite, libffi, expat, bzip2, xz, zlib and other native dependencies listed in the native inventory. |
+| PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with the PyInstaller Bootloader Exception | https://pyinstaller.org/ · https://github.com/pyinstaller/pyinstaller/tree/v6.22.3 | Notice in `PyInstaller-COPYING.txt`; the exception permits distributing bundled applications under their own license. |
+| AppImage type2 runtime (Linux AppImage only) | 20251108 | MIT, plus statically linked third-party code | https://github.com/AppImage/type2-runtime/tree/20251108 | Contains musl libc (MIT), libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), libzstd (BSD-3-Clause) and zlib (zlib license). Notices in `AppImage-runtime-LICENSE.txt` and `AppImage-runtime-third-party-LICENSE.txt`. |
 
 ### Notes
 
-- **PySide6 / Qt**: PyQt/PySide are LGPL-3.0. The application links against the Qt
-  libraries at runtime. Under LGPL-3.0 the user has the right to replace the library with
-  a different build of the same version, and the application must allow the user to do so.
-  Packaged binaries must therefore make it possible to swap the Qt shared libraries.
-- **httpx**: Apache-2.0. Includes the Apache License text; see the package's `LICENSE` file
-  when installed.
-- **psutil**: BSD-3-Clause. See the package's `LICENSE` file when installed.
-- **libtorrent**: BSD-3-Clause. See the package's `LICENSE` file when
-  installed. If libtorrent cannot be installed (e.g. on a Python version without a wheel)
-  the app starts without it and the Torrents tab explains why — no data is lost.
+- **PySide6 / Qt**: PySide6 Essentials and shiboken6 are distributed under LGPL-3.0-only.
+  The packaged application uses the dynamically linked Qt shared libraries from the wheel.
+  Under LGPL-3.0 users have the right to replace the library with a compatible modified
+  build and to reverse-engineer for that purpose. Keep the Qt shared libraries and plugins
+  in their original replaceable files in the portable directory, extracted AppImage or
+  copied macOS app bundle; `Qt-open-source.md` documents the replacement procedure and
+  upstream source references. The upstream Qt/PySide6 CycloneDX SBOMs are included with
+  the packaged notices.
+- **httpx / httpcore / idna / psutil**: BSD-3-Clause. The wheel license texts are included.
+- **anyio / h11**: MIT. The wheel license texts are included.
+- **certifi**: MPL-2.0. The wheel license text is included and the upstream source archive
+  is available from the pinned PyPI release.
+- **typing-extensions**: PSF-2.0. The wheel license text is included.
+- **libtorrent**: BSD-3-Clause; `libtorrent-COPYING.txt` is included in every notices
+  archive. If libtorrent cannot be installed from source on a platform without a wheel,
+  the app starts without it and the Torrents tab explains why — no user data is lost.
+- **CPython and transitive native libraries**: The native inventory records every bundled
+  binary file with its SHA-256 digest and available origin. Linux CI matches bundled ELF
+  files to the Ubuntu package database, package versions and saved Debian copyright files;
+  macOS and Windows matches files to the pinned wheels, CPython runtime, PyInstaller
+  bootloader and archive-verified fallbacks. Windows packages also contain Microsoft
+  Universal CRT/API-set and Visual C++ runtime DLLs under Microsoft's redistribution terms;
+  those Microsoft files are recorded as platform runtime components rather than as
+  PSF-2.0 or LGPL code. Any native file that cannot be matched to a pinned wheel, CPython
+  runtime, Debian package or platform component remains marked `toolchain-or-unresolved`
+  with its source path for review. Some native libraries embedded in wheels or platform
+  runtimes still need corresponding-source and license verification; see the publication
+  gates in `docs/PACKAGING.md`.
+- **Windows OpenSSL DLLs**: Windows packages include `libcrypto-3-x64.dll` and
+  `libssl-3-x64.dll` needed by CPython's `_ssl` module. Their exact build origin must be
+  matched to a pinned OpenSSL distribution or CPython build before public binary
+  distribution; the native inventory records any unmatched source path.
 
 ## Bundled assets
 
@@ -41,8 +83,13 @@ third-party output. This notice makes no claim of exclusive copyright in the log
 
 - The Nexus application source is MIT-licensed and may be copied, modified and redistributed
   freely under the MIT terms.
-- Any distributed binary must include or offer the LGPL-3.0 Qt libraries (or let the user
-  install them), and must include the notices for httpx, psutil and libtorrent.
-- This document is a best-effort inventory based on the declared dependencies at the time
-  of writing. If a dependency's license changes, or a transitive dependency is added,
-  this file must be updated before release.
+- Any distributed binary must include the notices for its bundled dependencies, keep the
+  LGPL Qt libraries replaceable, and provide the corresponding source or a compliant
+  written offer where required. The notices archive accompanies each CI package artifact.
+- This inventory covers the pinned build inputs. It does not by itself prove the exact
+  build configuration or patch set of third-party wheels; public distribution remains
+  blocked until the corresponding-source review in `docs/PACKAGING.md` is closed.
+- The AppImage type2 runtime is statically linked into the Linux AppImage launcher, so its
+  musl, libfuse, squashfuse, zstd and zlib components are not listed as separate files in
+  the bundle native inventory. The pinned runtime MIT notice and the bundled third-party
+  license texts are included in Linux notices archives.

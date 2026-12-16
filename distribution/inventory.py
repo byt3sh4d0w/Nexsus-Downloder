@@ -11,7 +11,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from build import DIST, NAME, RUNTIME, WORK
+from build import DIST, NAME, RUNTIME, WORK, spdx_license
 
 
 def binary_file(path: Path) -> bool:
@@ -29,6 +29,8 @@ def dpkg_source(path: Path, notices: Path) -> dict | None:
     names = [str(path)]
     if names[0].startswith("/usr/lib/"):
         names.append(names[0].removeprefix("/usr"))
+    elif names[0].startswith("/lib/"):
+        names.append("/usr" + names[0])
     for name in names:
         owner = subprocess.run(["dpkg-query", "-S", name], capture_output=True, text=True)
         lines = owner.stdout.splitlines()
@@ -53,11 +55,46 @@ def dpkg_source(path: Path, notices: Path) -> dict | None:
     return None
 
 
+def platform_runtime(filename: str) -> dict | None:
+    name = filename.casefold()
+    if name.startswith(("api-ms-win-", "ext-ms-win-")):
+        return {
+            "component": "Windows API set / Universal CRT",
+            "license": "Microsoft Software License Terms (Windows SDK / UCRT redistribution)",
+            "note": "Windows API set stub redistributed for the Windows runtime; not open source.",
+        }
+    if name == "ucrtbase.dll":
+        return {
+            "component": "Microsoft Universal C Runtime",
+            "license": "Microsoft Software License Terms (Windows SDK / UCRT redistribution)",
+            "note": "Microsoft UCRT runtime; not open source.",
+        }
+    if name.startswith(("vcruntime", "msvcp", "concrt", "msvcr")):
+        return {
+            "component": "Microsoft Visual C++ Redistributable Runtime",
+            "license": "Microsoft Software License Terms (Visual C++ Redistributable)",
+            "note": "Microsoft C/C++ runtime; redistributed under Microsoft's Visual C++ Redistributable terms.",
+        }
+    return None
+
+
+def copy_common_licenses(notices: Path) -> None:
+    common = Path("/usr/share/common-licenses")
+    if not common.is_dir():
+        return
+    target = notices / "common-licenses"
+    target.mkdir(exist_ok=True)
+    for item in sorted(common.iterdir()):
+        if item.is_file():
+            shutil.copyfile(item, target / item.name)
+
+
 def record(notices: Path) -> None:
     app = DIST / f"{NAME}.app"
     bundle = app if app.is_dir() else DIST / NAME
     collected = ast.literal_eval((WORK / "work" / NAME / "COLLECT-00.toc").read_text(encoding="utf-8"))[0]
     by_filename = defaultdict(set)
+    by_filename_casefold = defaultdict(set)
     by_path = defaultdict(set)
     entrypoints = set()
     for destination, source, kind in collected:
@@ -65,6 +102,7 @@ def record(notices: Path) -> None:
             continue
         origin = Path(source).resolve()
         by_filename[Path(destination).name].add(origin)
+        by_filename_casefold[Path(destination).name.casefold()].add(origin)
         if kind == "EXECUTABLE":
             entrypoints.add(origin)
         for base in (bundle, bundle / "_internal", bundle / "Contents/MacOS",
@@ -74,14 +112,17 @@ def record(notices: Path) -> None:
                 by_path[candidate.resolve()].add(origin)
 
     wheels = {}
+    wheel_licenses = {}
     for name in RUNTIME:
         distribution = metadata.distribution(name)
+        wheel_licenses[name] = spdx_license(distribution)
         for file in distribution.files or ():
             wheels[Path(distribution.locate_file(file)).resolve()] = (name, distribution.version)
+    copy_common_licenses(notices)
 
     records = []
     origins = {}
-    python_home = Path(sys.base_prefix).resolve()
+    python_homes = {Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve()}
     for parent, directories, names in os.walk(bundle, followlinks=False):
         for name in sorted([*directories, *names]):
             path = Path(parent) / name
@@ -92,19 +133,38 @@ def record(notices: Path) -> None:
             if not path.is_file() or not binary_file(path):
                 continue
             candidates = by_path.get(path.resolve()) or by_filename[name]
+            if not candidates and sys.platform in {"win32", "darwin"}:
+                candidates = by_filename_casefold.get(name.casefold(), set())
             origin = {"kind": "unresolved"}
             if len(candidates) == 1:
                 source = next(iter(candidates))
                 if source not in origins:
+                    platform_component = platform_runtime(source.name)
                     if source in wheels:
                         package, version = wheels[source]
                         resolution = {"kind": "wheel", "package": package, "version": version}
+                        if wheel_licenses.get(package):
+                            resolution["license"] = wheel_licenses[package]
                     elif source in entrypoints:
-                        resolution = {"kind": "application-executable", "bootloader_version": metadata.version("pyinstaller")}
-                    elif source.is_relative_to(python_home):
-                        resolution = {"kind": "python-runtime-distribution", "python_version": platform.python_version()}
+                        resolution = {
+                            "kind": "application-executable",
+                            "bootloader_version": metadata.version("pyinstaller"),
+                            "license": "GPL-2.0-or-later with PyInstaller Bootloader Exception",
+                        }
+                    elif any(source.is_relative_to(prefix) for prefix in python_homes):
+                        resolution = {"kind": "python-runtime-distribution", "python_version": platform.python_version(),
+                                      "license": "PSF-2.0"}
                     else:
                         resolution = dpkg_source(source, notices) or {"kind": "toolchain-or-unresolved"}
+                    if platform_component:
+                        bundled_by = resolution
+                        resolution = {
+                            "kind": "platform-runtime",
+                            **platform_component,
+                            "bundled_by": bundled_by,
+                        }
+                    if resolution["kind"] == "toolchain-or-unresolved":
+                        resolution["source_path"] = str(source)
                     origins[source] = {"source_filename": source.name, **resolution}
                 origin = origins[source]
             with path.open("rb") as stream:

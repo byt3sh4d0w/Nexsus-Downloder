@@ -51,27 +51,60 @@ graphics compatibility are part of normal operation.
 
 Each new notices archive includes the CycloneDX Python dependency inventory
 and a separate native file inventory with sizes, SHA-256 hashes, symlink targets
-and available provenance. The Linux CI inventory also includes identified
-Debian package versions, source package names and versions, and available
-copyright files. Wheel digests come from PyPI and are enforced during CI
-installation. The native manifest records actual packaged files. Its unresolved
-entries still require origin and license verification, including libraries
-incorporated into wheel and toolchain binaries.
+and available provenance. The CycloneDX SBOM records SPDX license expressions
+from wheel metadata, stable `bom-ref` identifiers and the application dependency
+graph. Upstream wheel CycloneDX SBOMs, including the Qt/PySide6 documents, are
+copied into the notices tree alongside the wheel license files. The Linux CI
+inventory matches bundled ELF files to Debian package versions, source package
+names and versions, and saved copyright files. It also copies common Debian
+license texts. Wheel digests come from PyPI and are enforced during CI
+installation. The native manifest records actual packaged files, identifies
+Windows UCRT/API-set and Visual C++ runtime components separately from PSF-2.0
+and LGPL code, and keeps unmatched files marked `toolchain-or-unresolved` with
+their recorded source path for review. The Linux AppImage runtime's statically
+linked notices are shipped as `AppImage-runtime-LICENSE.txt` and
+`AppImage-runtime-third-party-LICENSE.txt`; those static components are not
+separate entries in the bundle file inventory.
 
-**Public distribution review remains open.** Match the exact Qt and PySide6
-wheel-bundled modules to their upstream module license and third-party notices.
-Verify the corresponding-source offer or accompanying source for the actual
-Qt/PySide6 build, all other applicable copyleft native libraries, and the
-AppImage runtime. Confirm users can replace LGPL libraries and run compatible
-modified builds on each platform. This includes a documented local signing
-procedure for modified macOS bundles. Upstream references for [Qt licensing](https://doc.qt.io/qt-6.12/licensing.html),
+The `0b212a8` CI candidate passed all four platform packaging jobs in run
+[49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49691069989).
+The Windows Setup and Portable ZIP were 34,712,553 and 47,472,447 bytes; the
+Linux AppImage and Arch package were 67,406,328 and 72,300,285 bytes; and the
+macOS x86_64 and arm64 DMGs were 49,018,363 and 46,608,550 bytes. Every package
+SHA-256 manifest and packaged smoke report passed, including HTTPS loopback
+trust and rejection plus torrent loopback verification. The Linux ELF
+compatibility report recorded glibc 2.35. Smoke timing, CPU and RSS samples are
+in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-ci-candidate-packages-0b212a8).
+Linux and both macOS inventories had no unresolved native files; the Windows
+inventory's 45 unresolved entries were API-set, UCRT and OpenSSL DLLs, addressed
+by the follow-up provenance classification for Microsoft platform runtime files
+and source-path recording for remaining Windows libraries.
+
+**Public distribution review remains open.** These are explicit publication
+blockers:
+
+- Match the exact Qt/PySide6 wheel-bundled modules and statically linked third-party
+  code to corresponding source or a compliant written offer. Links to upstream
+  source archives and upstream SBOMs do not prove the wheel build configuration
+  and patch set.
+- Provide corresponding source or a compliant written offer for the exact
+  AppImage type2 runtime build, including its statically linked LGPL-2.1 libfuse
+  component, and confirm the notice/offer covers all bundled components.
+- Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and
+  verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
+  Visual C++ runtime files. The final inventory records any unmatched source path.
+- Confirm users can replace LGPL libraries and run compatible modified builds on
+  each platform, including the documented local-signing procedure for modified
+  macOS bundles.
+- Complete trusted code signing and notarization: macOS remains ad-hoc signed
+  and unnotarized, and Windows packages have no trusted publisher signature.
+
+Upstream references for [Qt licensing](https://doc.qt.io/qt-6.12/licensing.html),
 [LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations),
 and the [pinned AppImage runtime](https://github.com/AppImage/type2-runtime/tree/20251108)
-support this review. A native manifest or link to an upstream source tree alone
-does not close the corresponding-source review. Build inputs are pinned where
-practical. Runner images and native toolchains can vary, and byte-for-byte
-reproducibility has not been established. macOS stays ad-hoc signed and
-unnotarized, and Windows packages have no trusted publisher signature.
+support this review. Build inputs are pinned where practical. Runner images and
+native toolchains can vary, and byte-for-byte reproducibility has not been
+established.
 
 The package smoke uses a build-generated loopback certificate to exercise
 trusted HTTPS and verify that the safe HTTP client rejects the same

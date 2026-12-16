@@ -1,11 +1,46 @@
 # Qt and PySide6
 
-This application uses Qt and PySide6 Essentials 6.12.1 under the GNU Lesser General Public License version 3. The accompanying files contain the LGPL and GPL texts. Qt and PySide6 copyright belongs to The Qt Company and their respective contributors. The package uses dynamic Qt libraries. See these upstream references for source and component notices:
+This application uses Qt and PySide6 Essentials 6.12.1 under the GNU Lesser General Public
+License version 3 (LGPL-3.0-only), the license option selected from the upstream
+`LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only` expression. The accompanying files contain
+the LGPL-3.0 and GPL-3.0 texts. Qt and PySide6 copyright belongs to The Qt Company and
+their respective contributors.
 
-- Qt source and release archives — https://download.qt.io/official_releases/qt/6.12/6.12.1/
+The package keeps the Qt shared libraries and plugins as separate dynamic files under
+`_internal/PySide6` (Windows and Linux), `usr/lib/nexus-downloader/_internal/PySide6`
+(extracted AppImage) or `Contents/Frameworks` (macOS). The upstream Qt and PySide6
+CycloneDX SBOMs collected from the wheels are included under
+`notices/PySide6-Essentials/sboms` and `notices/shiboken6/sboms`.
+
+Upstream references:
+
+- Qt 6.12.1 source and release archives — https://download.qt.io/official_releases/qt/6.12/6.12.1/
 - Qt module and third-party license information — https://doc.qt.io/qt-6.12/licensing.html
 - Qt for Python source — https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.12.1
 - PySide6 Essentials wheel metadata — https://pypi.org/project/PySide6-Essentials/6.12.1/
+- Qt LGPL open-source obligations — https://www.qt.io/development/open-source-lgpl-obligations
 - libtorrent 2.1.3 source and notices — https://github.com/arvidn/libtorrent/tree/v2.1.3
 
-For a local modified Qt build, use an unpacked portable directory, an extracted AppImage, or a copied macOS app bundle and replace the relevant shared libraries and plugins together with compatible builds. The application source and packaging scripts are available in the Nexus Downloader repository, so they can also be rebuilt against a modified Qt. A modified macOS bundle requires a valid local signature under the applicable macOS policy. Verify the source, notices and replacement procedure before distributing public binaries.
+## Replacing Qt libraries
+
+Use an unpacked portable directory, an extracted AppImage, or a copied macOS app bundle.
+Replace the relevant Qt shared libraries and plugins together with compatible builds of the
+same major/minor version. Keep the original filenames and dynamic link dependencies so the
+application continues to load the replacement libraries.
+
+- **Windows portable/installed:** replace files in `_internal/PySide6` (and matching
+  `_internal/PySide6/plugins` files). The installer also copies the portable tree.
+- **Linux AppImage:** extract with `./Nexus-Downloader-v10.7.0-Linux-x86_64.AppImage --appimage-extract`
+  or use the unpacked portable tree, replace the files under
+  `squashfs-root/usr/lib/nexus-downloader/_internal/PySide6`, and run with
+  `APPIMAGE_EXTRACT_AND_RUN=1` or a repacked AppImage. The Arch package installs the same
+  replaceable tree under `/usr/lib/nexus-downloader`.
+- **macOS:** copy the app bundle, replace matching files under `Contents/Frameworks`, then
+  sign the modified bundle with a valid local signature under the applicable macOS policy
+  (for example `codesign --force --deep --sign - "Nexus Downloader.app"` for local testing,
+  or a trusted identity for distribution).
+
+The application source and packaging scripts are available in the Nexus Downloader
+repository, so users can also rebuild against a modified Qt. The exact build configuration
+and patch set of the upstream Qt/PySide6 wheels still requires corresponding-source
+verification before public binary distribution; see `docs/PACKAGING.md`.

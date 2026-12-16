@@ -2,7 +2,7 @@
 
 ## Current development checkpoint
 
-- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. The baseline draft is pinned to `028b6a3`. The optimization candidate adds Linux size reductions, frozen HTTPS checks, and native dependency inventories. See [packaging procedures and distribution review](docs/PACKAGING.md).
+- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. The baseline draft is pinned to `028b6a3`. The CI candidate `0b212a8` adds Linux size reductions (AppImage 71,268,856 to 67,406,328 bytes; Arch package 73,734,881 to 72,300,285 bytes), frozen HTTPS checks, and native dependency inventories; all four packaging jobs passed. Follow-up notice/SBOM/licensing work adds SPDX license expressions, wheel license files and upstream Qt/PySide6 SBOMs, AppImage runtime license texts, and Windows platform runtime classification. Remaining corresponding-source, Windows OpenSSL and signing/notarization gates are explicit publication blockers. See [packaging procedures and distribution review](docs/PACKAGING.md).
 
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,

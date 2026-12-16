@@ -72,7 +72,7 @@ jobs:
         if: runner.os == 'Linux'
         env: { QT_QPA_PLATFORM: offscreen }
         run: |
-          python -m unittest tests.test_adapters tests.test_appearance tests.test_collection_guard tests.test_combiner tests.test_integrity tests.test_layout tests.test_multinet tests.test_network_buttons tests.test_nexus tests.test_ratelimit tests.test_regressions tests.test_security_fixes tests.test_torrent_flow tests.test_torrent tests.test_ui
+          python -m unittest tests.test_adapters tests.test_appearance tests.test_collection_guard tests.test_combiner tests.test_distribution tests.test_integrity tests.test_layout tests.test_multinet tests.test_network_buttons tests.test_nexus tests.test_ratelimit tests.test_regressions tests.test_security_fixes tests.test_torrent_flow tests.test_torrent tests.test_ui
           python -m unittest tests.test_responsive
       - name: Build frozen application
         shell: bash

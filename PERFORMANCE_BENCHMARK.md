@@ -432,3 +432,40 @@ The original 11-second first launch did not recur in the extraction measurements
 These runs did not flush the OS cache and do not establish cold-start latency.
 A level-3, 128 KiB trial extracted in 0.466 s median but grew to 81,930,744 bytes.
 The small RSS difference is insufficient to claim a sustained memory gain.
+
+#### v10.7.0 CI candidate packages (`0b212a8`)
+
+The packaged GitHub Actions run [49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49691069989)
+built the candidate packages from `0b212a8`. All six package SHA-256 manifests passed,
+and every packaged smoke report passed `https_loopback` and `torrent_loopback` checks.
+Changes are computed against the draft release assets pinned to `028b6a3`.
+
+| Package | Draft bytes | Candidate bytes | Change |
+| --- | ---: | ---: | ---: |
+| Windows x64 Setup | 34,699,413 | 34,712,553 | +0.04% |
+| Windows x64 Portable ZIP | 47,471,450 | 47,472,447 | +0.00% |
+| Linux x86_64 AppImage | 71,268,856 | 67,406,328 | -5.42% |
+| Arch x86_64 package | 73,734,881 | 72,300,285 | -1.95% |
+| macOS x86_64 DMG | 48,936,023 | 49,018,363 | +0.17% |
+| macOS arm64 DMG | 46,606,468 | 46,608,550 | +0.00% |
+
+The CI packaged smoke runs are single point samples. Startup is Python entry to visible
+window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
+during that sample. Each smoke also performs the same 1 MiB loopback HTTP fixture and a
+local torrent transfer. They are not cold-start or steady-state measurements and runner
+load varies.
+
+| Packaged smoke | Draft startup / RSS / idle CPU | Candidate startup / RSS / idle CPU | Candidate HTTP fixture |
+| --- | --- | --- | ---: |
+| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.683 s / 120.49 MiB / 1.90% | 0.510 s |
+| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.400 s / 115.91 MiB / 0.95% | 0.507 s |
+| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 0.913 s / 116.04 MiB / 6.22% | 0.531 s |
+| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 3.746 s / 145.58 MiB / 6.18% | 0.537 s |
+| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 3.201 s / 166.80 MiB / 16.18% | 0.574 s |
+| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 4.051 s / 134.96 MiB / 23.41% | 0.587 s |
+
+The candidate Linux AppImage passed glibc 2.35 compatibility inspection. Logs for the run
+record 303 tests plus 9 responsive-layout tests passing against the hash-locked packaging
+environment. Notice generation and native provenance improved in the follow-up packaging
+commit; the corresponding final CI run supersedes these artifacts without changing the
+candidate size comparison above.

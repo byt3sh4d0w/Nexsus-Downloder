@@ -16,6 +16,34 @@ NAME = "Nexus Downloader"
 VERSION = runpy.run_path(str(ROOT / "core/version.py"))["APP_VERSION"]
 RUNTIME = ("PySide6-Essentials", "shiboken6", "httpx", "httpcore",
            "anyio", "certifi", "h11", "idna", "psutil", "libtorrent", "typing-extensions")
+LICENSE_ALIASES = {
+    "apache-2.0": "Apache-2.0",
+    "bsd": "BSD-3-Clause",
+    "bsd-3-clause": "BSD-3-Clause",
+    "mit": "MIT",
+    "mpl-2.0": "MPL-2.0",
+    "psf-2.0": "PSF-2.0",
+}
+
+
+def spdx_license(dependency) -> str | None:
+    metadata = dependency.metadata
+    expression = (metadata.get("License-Expression") or "").strip()
+    if expression:
+        return expression
+    declared = (metadata.get("License") or "").strip()
+    if declared:
+        return LICENSE_ALIASES.get(declared.lower(), declared)
+    classifiers = {
+        "License :: OSI Approved :: Apache Software License": "Apache-2.0",
+        "License :: OSI Approved :: BSD License": "BSD-3-Clause",
+        "License :: OSI Approved :: MIT License": "MIT",
+        "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
+    }
+    for classifier in metadata.get_all("Classifier") or ():
+        if classifier in classifiers:
+            return classifiers[classifier]
+    return None
 
 
 def strip_linux_symbols() -> None:
@@ -42,7 +70,9 @@ def notices() -> Path:
     output.mkdir(parents=True)
     for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copyfile(ROOT / filename, output / filename)
-    for license_file in (ROOT / "distribution/licenses").iterdir():
+    for license_file in sorted((ROOT / "distribution/licenses").iterdir()):
+        if license_file.name.startswith("AppImage-") and sys.platform != "linux":
+            continue
         shutil.copyfile(license_file, output / license_file.name)
     bootloader = metadata.distribution("pyinstaller")
     for file in bootloader.files or ():
@@ -56,21 +86,36 @@ def notices() -> Path:
             if name == "typing-extensions":
                 continue
             raise
-        licenses = [file for file in dependency.files or ()
-                    if ".dist-info" in str(file) and
-                    any(part.upper().startswith(("LICENSE", "COPYING", "NOTICE")) for part in file.parts[1:])]
-        for file in licenses:
+        for file in dependency.files or ():
+            if ".dist-info" not in str(file):
+                continue
+            license_file = any(part.upper().startswith(("LICENSE", "COPYING", "NOTICE"))
+                               for part in file.parts[1:])
+            upstream_sbom = "sboms" in file.parts and file.name.endswith(".cdx.json")
+            if not (license_file or upstream_sbom):
+                continue
             target = output / name / Path(*file.parts[1:])
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(dependency.locate_file(file), target)
-        components.append({
+        component = {
             "type": "library", "name": name, "version": dependency.version,
+            "bom-ref": f"pypi:{name.lower()}@{dependency.version}",
             "purl": f"pkg:pypi/{name.lower()}@{dependency.version}",
-        })
+        }
+        expression = spdx_license(dependency)
+        if expression:
+            component["licenses"] = [{"expression": expression}]
+        components.append(component)
+    application_ref = f"{NAME.lower().replace(' ', '-')}@{VERSION}"
     data = {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-        "metadata": {"component": {"type": "application", "name": NAME, "version": VERSION}},
+        "metadata": {"component": {
+            "type": "application", "name": NAME, "version": VERSION, "bom-ref": application_ref,
+        }},
         "components": components,
+        "dependencies": [{
+            "ref": application_ref, "dependsOn": [component["bom-ref"] for component in components],
+        }],
     }
     (output / "bom.cdx.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return output
