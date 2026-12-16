@@ -410,3 +410,25 @@ These Arch Linux Wayland samples use Python 3.12.16, PySide6 6.12.1, and the sam
 | AppImage, single sample | 0.301 s | 132.68 MiB | 9.84% of one core | 0.03 s |
 
 The startup timer excludes AppImage extraction and executable bootstrapping. The first source sample took 0.580 s and OS caches were not reset. The single packaged sample and the small fixture cannot establish a steady-state performance change, production transfer overhead or cold-start timing. Physical multi-uplink throughput remains unverified.
+
+### v10.7.0 Linux packaging optimization
+
+The control was the verified Ubuntu-built x86_64 draft AppImage. The experiment
+repackaged the same payload with zstd level 19 and 256 KiB blocks and stripped
+nonessential symbols from CPython and libtorrent. The dynamic symbol listings
+matched before and after. Windows and macOS package options were held constant.
+
+| Metric | Draft control | Repackaged prototype |
+| --- | ---: | ---: |
+| AppImage bytes | 71,268,856 | 67,402,232 |
+| Median extraction, three alternating runs | 0.516 s | 0.516 s |
+| Median Python entry to visible Wayland window | 0.528 s | 0.527 s |
+| Median one-second startup idle RSS | 128.47 MiB | 127.78 MiB |
+| Median one-second startup CPU, one core | 6.31% | 6.31% |
+
+![Linux AppImage size before and after optimization](docs/assets/packaging-size.svg)
+
+The original 11-second first launch did not recur in the extraction measurements.
+These runs did not flush the OS cache and do not establish cold-start latency.
+A level-3, 128 KiB trial extracted in 0.466 s median but grew to 81,930,744 bytes.
+The small RSS difference is insufficient to claim a sustained memory gain.

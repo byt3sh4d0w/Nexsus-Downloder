@@ -184,7 +184,7 @@ docs/                assets, diagrams, interactive workflow page
 
 For v10.7.0 packaging work and native build instructions, see [Cross-platform packaging](docs/PACKAGING.md). The published stable release continues to use the source installation steps below.
 
-The v10.7.0 candidate packages are available as GitHub Actions artifacts. Sign in to GitHub to download the package for your platform. [Windows x64](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16946738468) · [Linux x86_64 and Arch](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16945579826) · [macOS Apple Silicon](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16947626811) · [macOS Intel](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16946707186)
+The baseline v10.7.0 candidate packages are available as GitHub Actions artifacts. Package optimization and redistribution verification are tracked in the [packaging review](docs/PACKAGING.md#optimization-and-distribution-review). Sign in to GitHub to download the package for your platform. [Windows x64](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16946738468) · [Linux x86_64 and Arch](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16945579826) · [macOS Apple Silicon](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16947626811) · [macOS Intel](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527/artifacts/16946707186)
 
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 

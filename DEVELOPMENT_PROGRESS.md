@@ -2,7 +2,7 @@
 
 ## Current development checkpoint
 
-- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. See [packaging procedures and verification limits](docs/PACKAGING.md).
+- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. The baseline draft is pinned to `028b6a3`. The optimization candidate adds Linux size reductions, frozen HTTPS checks, and native dependency inventories. See [packaging procedures and distribution review](docs/PACKAGING.md).
 
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,

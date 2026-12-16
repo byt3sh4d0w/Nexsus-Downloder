@@ -1,6 +1,7 @@
 """Exercise the frozen GUI and bundled libraries with disposable data."""
 import hashlib
 import json
+import os
 import ssl
 import tempfile
 import time
@@ -12,11 +13,13 @@ from threading import Thread
 from unittest.mock import patch
 
 import certifi
+import httpx
 import psutil
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QPixmap
 
 from core.downloader import Downloader
+from core import security
 from core.security import DestinationPolicy
 from core.version import APP_VERSION
 
@@ -53,6 +56,46 @@ def verify_transfer(profile: Path) -> None:
                 job.stop()
                 job.wait(5)
                 raise RuntimeError("Packaged HTTP transfer did not produce the verified payload")
+        finally:
+            server.shutdown()
+            thread.join(5)
+
+
+def verify_https(profile: Path, fixture: Path) -> None:
+    cert = fixture / "cert.pem"
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, fixture / "key.pem")
+    handler = partial(SilentHandler, directory=str(profile / "served"))
+    payload = (profile / "served/smoke.bin").read_bytes()
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        server.socket = tls.wrap_socket(server.socket, server_side=True)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"https://127.0.0.1:{server.server_port}/smoke.bin"
+            policy = DestinationPolicy(allow_loopback=True)
+            untrusted = ssl.create_default_context(cafile=certifi.where())
+            with patch.object(security, "_SHARED_SSL_CTX", untrusted), security.build_safe_http_client(policy=policy) as client:
+                try:
+                    client.get(url)
+                except httpx.ConnectError as error:
+                    if "certificate" not in str(error).lower():
+                        raise
+                else:
+                    raise RuntimeError("Packaged TLS client accepted an untrusted certificate")
+            trusted = ssl.create_default_context(cafile=str(cert))
+            destination = profile / "https.bin"
+            with patch.object(security, "_SHARED_SSL_CTX", trusted):
+                job = Downloader(url, str(destination), connections=1, destination_policy=policy,
+                                 expected_sha256=hashlib.sha256(payload).hexdigest())
+                job.start()
+                job.wait(20)
+                if job.is_alive():
+                    job.stop()
+                    job.wait(5)
+                    raise RuntimeError("Packaged HTTPS check timed out")
+                if not destination.is_file() or destination.read_bytes() != payload or not job.info.tls_verified:
+                    raise RuntimeError(f"Packaged HTTPS payload failed verification: {job.info.error}")
         finally:
             server.shutdown()
             thread.join(5)
@@ -167,6 +210,10 @@ def run_smoke(report: str, started: float) -> None:
                     }
                     verify_torrent(profile)
                     result["torrent_loopback"] = "passed"
+                    fixture = os.environ.get("NEXUS_SMOKE_TLS_DIR")
+                    if fixture:
+                        verify_https(profile, Path(fixture))
+                        result["https_loopback"] = "passed"
                 except Exception:
                     result = {"status": "failed", "traceback": traceback.format_exc()}
                 report_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

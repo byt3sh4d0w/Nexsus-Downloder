@@ -59,7 +59,7 @@ jobs:
             interpreter="$bindir/python"
             path_entry="$bindir"
           fi
-          uv pip sync --python "$interpreter" --only-binary :all: distribution/requirements-build.txt
+          uv pip sync --python "$interpreter" --require-hashes --only-binary :all: distribution/requirements-build.txt
           uv pip check --python "$interpreter"
           printf '%s\n' "$path_entry" >> "$GITHUB_PATH"
       - name: System Qt and AppImage dependencies
@@ -97,6 +97,7 @@ jobs:
       - name: Build and smoke-test the Arch package in Arch Linux
         if: runner.os == 'Linux'
         run: |
+          python distribution/package.py --tls-fixture build/distribution/arch/https-fixture
           docker run --rm -v "$PWD/build/distribution/arch:/package" archlinux:base-devel bash -euc '
             chown -R nobody /package
             runuser -u nobody -- bash -euc "cd /package && makepkg --nodeps --noconfirm"
@@ -104,7 +105,8 @@ jobs:
             bsdtar -tf /package/*.pkg.tar.zst | awk '"'"'/^usr\/bin\/nexus-downloader$/{found=1} END{exit !found}'"'"'
             pacman -Syu --noconfirm
             pacman -U --noconfirm /package/*.pkg.tar.zst
-            runuser -u nobody -- env QT_QPA_PLATFORM=offscreen nexus-downloader --packaging-smoke /package/arch-installed-smoke.json
+            runuser -u nobody -- env QT_QPA_PLATFORM=offscreen NEXUS_SMOKE_TLS_DIR=/package/https-fixture nexus-downloader --packaging-smoke /package/arch-installed-smoke.json
+            grep -q "\"https_loopback\": \"passed\"" /package/arch-installed-smoke.json
             pacman -R --noconfirm nexus-downloader
             chown -R "$1:$2" /package
           ' -- "$(id -u)" "$(id -g)"

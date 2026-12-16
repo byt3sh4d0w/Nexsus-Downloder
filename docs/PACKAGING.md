@@ -38,3 +38,42 @@ All four platform jobs passed on candidate `028b6a3`. Windows Server 2022 tested
 The CI Windows installer and portable ZIP are 33.1 and 45.3 MiB. The Apple Silicon and Intel DMGs are 44.4 and 46.7 MiB. The locally built Arch 2.44 AppImage is 85.1 MiB, and the local Arch package is 87.9 MiB compressed and about 242 MiB installed. Packaging size varies with the build image and system libraries.
 
 Scanning the pinned Python versions with pip-audit returned no known advisories at verification time. That scan excludes bundled system and native libraries. A native dependency and corresponding-source review remains necessary before public distribution.
+
+## Optimization and distribution review
+
+The historical draft assets remain pinned to `028b6a3`. The next candidate is
+built per platform with hash-locked wheels. Linux removes nonessential symbol
+tables from CPython and libtorrent after comparing dynamic exports, and uses
+zstd level 19 with 256 KiB SquashFS blocks. The [paired measurements](../PERFORMANCE_BENCHMARK.md#v1070-linux-packaging-optimization)
+compare reconstruction of the same baseline payload on Arch. Qt's GTK platform
+theme and Windows software OpenGL fallback are retained because file-dialog and
+graphics compatibility are part of normal operation.
+
+Each new notices archive includes the CycloneDX Python dependency inventory
+and a separate native file inventory with sizes, SHA-256 hashes, symlink targets
+and available provenance. The Linux CI inventory also includes identified
+Debian package versions, source package names and versions, and available
+copyright files. Wheel digests come from PyPI and are enforced during CI
+installation. The native manifest records actual packaged files. Its unresolved
+entries still require origin and license verification, including libraries
+incorporated into wheel and toolchain binaries.
+
+**Public distribution review remains open.** Match the exact Qt and PySide6
+wheel-bundled modules to their upstream module license and third-party notices.
+Verify the corresponding-source offer or accompanying source for the actual
+Qt/PySide6 build, all other applicable copyleft native libraries, and the
+AppImage runtime. Confirm users can replace LGPL libraries and run compatible
+modified builds on each platform. This includes a documented local signing
+procedure for modified macOS bundles. Upstream references for [Qt licensing](https://doc.qt.io/qt-6.12/licensing.html),
+[LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations),
+and the [pinned AppImage runtime](https://github.com/AppImage/type2-runtime/tree/20251108)
+support this review. A native manifest or link to an upstream source tree alone
+does not close the corresponding-source review. Build inputs are pinned where
+practical. Runner images and native toolchains can vary, and byte-for-byte
+reproducibility has not been established. macOS stays ad-hoc signed and
+unnotarized, and Windows packages have no trusted publisher signature.
+
+The package smoke uses a build-generated loopback certificate to exercise
+trusted HTTPS and verify that the safe HTTP client rejects the same
+certificate without trust. The temporary private key is outside the bundles
+and artifacts.

@@ -18,6 +18,23 @@ RUNTIME = ("PySide6-Essentials", "shiboken6", "httpx", "httpcore",
            "anyio", "certifi", "h11", "idna", "psutil", "libtorrent", "typing-extensions")
 
 
+def strip_linux_symbols() -> None:
+    root = DIST / NAME / "_internal"
+    # Keep dynamic exports intact. These two binaries account for most of the
+    # removable symbol bytes in the audited Linux payload.
+    targets = [root / "libpython3.12.so.1.0", *sorted((root / "libtorrent").glob("*.so"))]
+    if len(targets) != 2:
+        raise RuntimeError("Expected exactly one bundled libtorrent extension")
+    for binary in targets:
+        if not binary.is_file() or binary.is_symlink():
+            raise RuntimeError(f"Expected a regular binary at {binary}")
+        command = ["readelf", "--dyn-syms", "--wide", str(binary)]
+        exports = subprocess.check_output(command)
+        subprocess.run(["strip", "--strip-unneeded", str(binary)], check=True)
+        if subprocess.check_output(command) != exports:
+            raise RuntimeError(f"Stripping changed dynamic symbols in {binary.name}")
+
+
 def notices() -> Path:
     output = WORK / "notices"
     if output.exists():
@@ -113,6 +130,8 @@ def build() -> None:
                     "--osx-bundle-identifier", "io.github.byt3sh4d0w.NexusDownloader"]
     command.append(str(ROOT / "distribution/launcher.py"))
     subprocess.run(command, cwd=ROOT, check=True)
+    if sys.platform == "linux":
+        strip_linux_symbols()
     if sys.platform == "darwin":
         app = DIST / f"{NAME}.app"
         info_path = app / "Contents/Info.plist"

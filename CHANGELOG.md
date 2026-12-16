@@ -5,7 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 ## [Unreleased] — v10.7.0
 
 - Add native packaging recipes for Windows installer and portable builds, Linux AppImage and Arch builds, and separate Apple Silicon and Intel disk images.
-- Pin the build environment and include packaged smoke checks, SHA-256 manifests and dependency notices.
+- Pin the build environment and wheel hashes. Add packaged trusted and untrusted HTTPS checks, SHA-256 manifests and native dependency inventories.
+- Reduce Linux package size with targeted symbol cleanup and AppImage compression settings.
 
 ## [10.6.1] — 2026-12-15
 
