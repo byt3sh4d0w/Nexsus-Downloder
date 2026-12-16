@@ -30,3 +30,11 @@ Use the packaging workflow artifacts for review. Publish only after all required
 ## Local Arch evidence
 
 The AppImage and extracted Arch package both passed the Wayland smoke test. The AppImage used extraction mode. All 312 existing regressions passed under the packaging lock. Timing and RSS samples are in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-packaging-measurements). These binaries were built on Arch and are separate from the portable Linux CI build.
+
+## Native CI candidate
+
+All four platform jobs passed on candidate `028b6a3`. Windows Server 2022 tested an installer cycle and the extracted portable ZIP. Apple Silicon and Intel macOS runners verified the ad-hoc signatures and ran the packaged app from verified DMGs. Ubuntu 22.04 tested the extracted AppImage under X11 and built, installed, exercised and removed the Arch package in an Arch container. Each packaged smoke includes a SHA-256-verified HTTP payload and a local torrent transfer. [Native packaging run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49683255527)
+
+The CI Windows installer and portable ZIP are 33.1 and 45.3 MiB. The Apple Silicon and Intel DMGs are 44.4 and 46.7 MiB. The locally built Arch 2.44 AppImage is 85.1 MiB, and the local Arch package is 87.9 MiB compressed and about 242 MiB installed. Packaging size varies with the build image and system libraries.
+
+Scanning the pinned Python versions with pip-audit returned no known advisories at verification time. That scan excludes bundled system and native libraries. A native dependency and corresponding-source review remains necessary before public distribution.

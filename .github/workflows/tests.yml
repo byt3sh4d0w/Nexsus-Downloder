@@ -12,7 +12,8 @@ jobs:
       - run: ruff check .
 
   linux:
-    runs-on: ubuntu-latest
+    # Keep the signed APT repositories used by the Qt dependency step stable.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
