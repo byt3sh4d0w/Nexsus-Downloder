@@ -10,6 +10,6 @@
     <text x="618" y="126" font-size="15">67.42 MB</text>
   </g>
   <rect x="132" y="61" width="456.12" height="25" rx="5" fill="#7891bb"/>
-  <rect x="132" y="107" width="431.50" height="25" rx="5" fill="#fb9c50"/>
+  <rect x="132" y="107" width="431.48" height="25" rx="5" fill="#fb9c50"/>
   <text x="24" y="153" fill="#b8c7e0" font-family="system-ui,sans-serif" font-size="12">Ubuntu CI package payload with targeted Linux symbol cleanup and zstd level 19, 256 KiB blocks</text>
 </svg>

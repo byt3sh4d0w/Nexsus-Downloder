@@ -71,15 +71,15 @@ run [49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49
 Its historical sizes and smoke samples remain in the
 [intermediate measurements](../PERFORMANCE_BENCHMARK.md#v1070-ci-candidate-packages-0b212a8).
 
-The final candidate `60934dd` passed all four platform packaging jobs in run
-[49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491).
-The Windows Setup and Portable ZIP were 34,712,316 and 47,485,422 bytes; the
-Linux AppImage and Arch package were 67,422,712 and 72,323,588 bytes; and the
-macOS x86_64 and arm64 DMGs were 49,981,583 and 47,590,818 bytes. Every package
+The final candidate `8af8b8b` passed all four platform packaging jobs in run
+[50019977149](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50019977149).
+The Windows Setup and Portable ZIP were 34,710,748 and 47,485,257 bytes; the
+Linux AppImage and Arch package were 67,418,616 and 72,322,815 bytes; and the
+macOS x86_64 and arm64 DMGs were 50,181,401 and 47,645,303 bytes. Every package
 SHA-256 manifest and packaged smoke report passed, including HTTPS loopback
 trust and rejection plus torrent loopback verification. The Linux ELF
 compatibility report recorded glibc 2.35. Smoke timing, CPU and RSS samples are
-in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-final-candidate-packages-60934dd).
+in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-final-candidate-packages-8af8b8b).
 The notices archives each carry 11 Python components with SPDX license
 expressions, the application dependency graph and three upstream Qt/PySide6
 CycloneDX SBOMs; Linux archives additionally carry the Debian common license
@@ -90,7 +90,9 @@ and both macOS (149 records each: 39 wheel files, 50 Python runtime files, 59
 symlinks and 1 application executable) inventories had no unresolved native
 files. The Windows inventory has 110 records: 35 wheel files, 19 Python runtime
 files, 53 Microsoft platform-runtime files, 1 application executable and 2
-`toolchain-or-unresolved` OpenSSL DLLs. PyInstaller's Windows PATH fallback
+`toolchain-or-unresolved` OpenSSL DLLs. Of the 53 platform-runtime files, the 43
+collected from the runner toolchain record their collection `source_path` under
+`bundled_by`. PyInstaller's Windows PATH fallback
 resolved `_ssl.pyd`'s imports to
 `C:\Program Files\MySQL\MySQL Server 8.4\bin\libcrypto-3-x64.dll` and
 `C:\Program Files\MySQL\MySQL Server 8.4\bin\libssl-3-x64.dll`, which the
@@ -109,11 +111,12 @@ blockers:
   component, and confirm the notice/offer covers all bundled components.
 - Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and
   verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
-  Visual C++ runtime files. The `60934dd` Windows inventory records both OpenSSL
+  Visual C++ runtime files. The `8af8b8b` Windows inventory records both OpenSSL
   DLLs as `toolchain-or-unresolved` from
   `C:\Program Files\MySQL\MySQL Server 8.4\bin\`. API-set/UCRT files are classified
-  by filename as platform runtime; confirm their collection source (recorded per
-  file in the inventory `bundled_by.source_path`) supports redistribution.
+  by filename as platform runtime; the 43 toolchain-collected files record their
+  collection `source_path` in the inventory, and their redistribution terms remain
+  to be verified.
 - Correct or replace the upstream Qt/PySide6 CycloneDX SBOMs in the macOS Intel
   notices archive: the Intel wheel's SBOMs are byte-identical to the Apple Silicon
   wheel's and self-describe as Darwin arm64 builds.

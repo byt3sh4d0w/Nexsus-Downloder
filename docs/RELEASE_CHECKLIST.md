@@ -29,8 +29,9 @@ is preserved in the repository history.
   documents the replacement procedure for each package format.
 - [x] CI smoke checks cover packaged HTTPS trust/rejection, torrent loopback transfer,
   SQLite/settings/icon behavior, CPU, RSS and startup timing.
-- [x] `60934dd` packaging run [49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491)
-  verified all four platforms and the final notices/SBOM/provenance artifacts.
+- [x] `8af8b8b` packaging run [50019977149](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50019977149)
+  verified all four platforms and the final notices/SBOM/provenance artifacts; the 43
+  toolchain-collected Windows platform-runtime files now record collection source paths.
 
 ## 3. Publication blockers (must close before public binary release)
 
@@ -40,7 +41,7 @@ is preserved in the repository history.
   type2 runtime build, including statically linked LGPL-2.1 libfuse.
 - [ ] Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and verify
   Microsoft runtime redistribution terms for bundled UCRT/API-set and Visual C++ files.
-  The `60934dd` Windows inventory records two unresolved OpenSSL DLLs collected from
+  The `8af8b8b` Windows inventory records two unresolved OpenSSL DLLs collected from
   `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; Linux and both macOS inventories have
   no unresolved native files.
 - [ ] Correct or replace the upstream Qt/PySide6 SBOMs in the macOS Intel archive;
@@ -52,7 +53,7 @@ is preserved in the repository history.
 
 ## 4. Tests and documentation
 
-- [x] Final required CI checks passed on `60934dd`: 312 tests plus 9 responsive-layout
+- [x] Final required CI checks passed on `8af8b8b`: 319 tests plus 9 responsive-layout
   tests on Linux, Windows and macOS for Python 3.12 and 3.13; lint and ruff passed.
   `tests.test_distribution` covers SPDX metadata and platform runtime classification.
 - [x] README, CHANGELOG, DEVELOPMENT_PROGRESS, PERFORMANCE_BENCHMARK and docs/PACKAGING
