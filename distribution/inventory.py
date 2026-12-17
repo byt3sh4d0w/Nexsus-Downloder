@@ -78,6 +78,13 @@ def platform_runtime(filename: str) -> dict | None:
     return None
 
 
+def wrap_platform_runtime(resolution: dict, component: dict, source: Path) -> dict:
+    bundled_by = resolution
+    if bundled_by.get("kind") == "toolchain-or-unresolved":
+        bundled_by = {**bundled_by, "source_path": str(source)}
+    return {"kind": "platform-runtime", **component, "bundled_by": bundled_by}
+
+
 def copy_common_licenses(notices: Path) -> None:
     common = Path("/usr/share/common-licenses")
     if not common.is_dir():
@@ -157,12 +164,7 @@ def record(notices: Path) -> None:
                     else:
                         resolution = dpkg_source(source, notices) or {"kind": "toolchain-or-unresolved"}
                     if platform_component:
-                        bundled_by = resolution
-                        resolution = {
-                            "kind": "platform-runtime",
-                            **platform_component,
-                            "bundled_by": bundled_by,
-                        }
+                        resolution = wrap_platform_runtime(resolution, platform_component, source)
                     if resolution["kind"] == "toolchain-or-unresolved":
                         resolution["source_path"] = str(source)
                     origins[source] = {"source_filename": source.name, **resolution}

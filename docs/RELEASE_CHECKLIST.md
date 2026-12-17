@@ -9,9 +9,10 @@ is preserved in the repository history.
 - [x] Logo provenance and redistribution permission are recorded in `THIRD_PARTY_NOTICES.md`.
 - [x] `THIRD_PARTY_NOTICES.md` lists the pinned PySide6/shiboken6, HTTP, torrent and
   typing dependencies with accurate SPDX licenses, upstream sources and copyright notices.
-- [x] Notices archives include wheel license texts, upstream Qt/PySide6 CycloneDX SBOMs,
-  Debian common license texts on Linux, and the AppImage runtime MIT and third-party
-  license texts (`AppImage-runtime-LICENSE.txt`, `AppImage-runtime-third-party-LICENSE.txt`).
+- [x] Notices archives include wheel license texts where upstream ships them (build
+  fails otherwise), upstream Qt/PySide6 CycloneDX SBOMs, Debian common license texts
+  on Linux, and the AppImage runtime MIT and third-party license texts
+  (`AppImage-runtime-LICENSE.txt`, `AppImage-runtime-third-party-LICENSE.txt`).
 - [x] `bom.cdx.json` records SPDX license expressions, `bom-ref` identifiers and the
   application dependency graph.
 - [x] `native-inventory.json` records per-file SHA-256 digests and provenance, including
@@ -42,6 +43,8 @@ is preserved in the repository history.
   The `60934dd` Windows inventory records two unresolved OpenSSL DLLs collected from
   `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; Linux and both macOS inventories have
   no unresolved native files.
+- [ ] Correct or replace the upstream Qt/PySide6 SBOMs in the macOS Intel archive;
+  the Intel wheel ships arm64-self-describing SBOMs byte-identical to Apple Silicon's.
 - [ ] Verify users can replace LGPL libraries and run compatible modified builds on
   each platform, including local signing for modified macOS bundles.
 - [ ] Complete trusted code signing/notarization (macOS is ad-hoc signed; Windows

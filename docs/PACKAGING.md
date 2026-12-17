@@ -111,7 +111,12 @@ blockers:
   verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
   Visual C++ runtime files. The `60934dd` Windows inventory records both OpenSSL
   DLLs as `toolchain-or-unresolved` from
-  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`.
+  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`. API-set/UCRT files are classified
+  by filename as platform runtime; confirm their collection source (recorded per
+  file in the inventory `bundled_by.source_path`) supports redistribution.
+- Correct or replace the upstream Qt/PySide6 CycloneDX SBOMs in the macOS Intel
+  notices archive: the Intel wheel's SBOMs are byte-identical to the Apple Silicon
+  wheel's and self-describe as Darwin arm64 builds.
 - Confirm users can replace LGPL libraries and run compatible modified builds on
   each platform, including the documented local-signing procedure for modified
   macOS bundles.

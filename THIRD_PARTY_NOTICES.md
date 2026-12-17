@@ -8,8 +8,10 @@ has the separate permission documented below.
 
 The v10.7.0 native packages use the hash-locked Python 3.12.16 wheels in
 `distribution/requirements-build.txt`. Source installations may use newer compatible
-versions allowed by `requirements.txt`. Package notices archives include the upstream
-license files collected from each wheel and the pinned texts under `distribution/licenses`.
+versions allowed by `requirements.txt`. Package notices archives include the license
+files shipped in each wheel where upstream provides them (the build fails if a
+non-Qt wheel has none), upstream CycloneDX SBOMs for Qt/PySide6, and the pinned
+texts under `distribution/licenses`.
 
 | Component | Pinned version | License | Upstream / source | Copyright notice |
 |---|---:|---|---|---|
@@ -42,7 +44,10 @@ Bundled runtime and packaging components:
   in their original replaceable files in the portable directory, extracted AppImage or
   copied macOS app bundle; `Qt-open-source.md` documents the replacement procedure and
   upstream source references. The upstream Qt/PySide6 CycloneDX SBOMs are included with
-  the packaged notices.
+  the packaged notices. Note: the upstream macOS Intel wheel ships SBOM documents that
+  self-describe as Darwin arm64 builds and are byte-identical to the Apple Silicon
+  wheel's SBOMs; this mismatch is recorded as a publication blocker in
+  `docs/PACKAGING.md`.
 - **httpx / httpcore / idna / psutil**: BSD-3-Clause. The wheel license texts are included.
 - **anyio / h11**: MIT. The wheel license texts are included.
 - **certifi**: MPL-2.0. The wheel license text is included and the upstream source archive
@@ -54,8 +59,10 @@ Bundled runtime and packaging components:
 - **CPython and transitive native libraries**: The native inventory records every bundled
   binary file with its SHA-256 digest and available origin. Linux CI matches bundled ELF
   files to the Ubuntu package database, package versions and saved Debian copyright files;
-  macOS and Windows matches files to the pinned wheels, CPython runtime, PyInstaller
-  bootloader and archive-verified fallbacks. Windows packages also contain Microsoft
+  macOS matches files to the pinned wheels and CPython runtime. Windows matches files
+  to the pinned wheels, CPython runtime and PyInstaller bootloader, and classifies
+  Microsoft runtime DLLs by filename; their collection source is recorded per file.
+  Windows packages also contain Microsoft
   Universal CRT/API-set and Visual C++ runtime DLLs under Microsoft's redistribution terms;
   those Microsoft files are recorded as platform runtime components rather than as
   PSF-2.0 or LGPL code. Any native file that cannot be matched to a pinned wheel, CPython

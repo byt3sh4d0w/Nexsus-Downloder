@@ -426,8 +426,6 @@ matched before and after. Windows and macOS package options were held constant.
 | Median one-second startup idle RSS | 128.47 MiB | 127.78 MiB |
 | Median one-second startup CPU, one core | 6.31% | 6.31% |
 
-![Linux AppImage size before and after optimization](docs/assets/packaging-size.svg)
-
 The original 11-second first launch did not recur in the extraction measurements.
 These runs did not flush the OS cache and do not establish cold-start latency.
 A level-3, 128 KiB trial extracted in 0.466 s median but grew to 81,930,744 bytes.
@@ -487,6 +485,8 @@ above.
 | Arch x86_64 package | 73,734,881 | 72,323,588 | -1.91% |
 | macOS x86_64 DMG | 48,936,023 | 49,981,583 | +2.14% |
 | macOS arm64 DMG | 46,606,468 | 47,590,818 | +2.11% |
+
+![Linux AppImage size before and after optimization](docs/assets/packaging-size.svg)
 
 Relative to the intermediate `0b212a8` candidate, the final run grew by 12,975 bytes
 (Windows Portable), 16,384 bytes (AppImage), 23,303 bytes (Arch package), 963,220 bytes

@@ -18,12 +18,25 @@ RUNTIME = ("PySide6-Essentials", "shiboken6", "httpx", "httpcore",
            "anyio", "certifi", "h11", "idna", "psutil", "libtorrent", "typing-extensions")
 LICENSE_ALIASES = {
     "apache-2.0": "Apache-2.0",
-    "bsd": "BSD-3-Clause",
     "bsd-3-clause": "BSD-3-Clause",
     "mit": "MIT",
     "mpl-2.0": "MPL-2.0",
     "psf-2.0": "PSF-2.0",
 }
+# Pinned wheels whose metadata is ambiguous: libtorrent declares a bare "BSD",
+# which could be BSD-2-Clause or BSD-3-Clause. The pinned COPYING text shipped
+# in distribution/licenses/libtorrent-COPYING.txt is the three-clause license.
+LICENSE_OVERRIDES = {"libtorrent": "BSD-3-Clause"}
+
+
+def _looks_like_spdx(expression: str) -> bool:
+    # Fail closed: only pass a declared license through when it has SPDX
+    # expression structure. Bare words such as "BSD" or "GPL" are ambiguous.
+    if not expression:
+        return False
+    if any(token in expression for token in (" OR ", " AND ", " WITH ")) or "-" in expression or "+" in expression:
+        return all(char.isalnum() or char in ".+- " for char in expression)
+    return False
 
 
 def spdx_license(dependency) -> str | None:
@@ -33,10 +46,15 @@ def spdx_license(dependency) -> str | None:
         return expression
     declared = (metadata.get("License") or "").strip()
     if declared:
-        return LICENSE_ALIASES.get(declared.lower(), declared)
+        override = LICENSE_OVERRIDES.get((metadata.get("Name") or "").casefold())
+        if override:
+            return override
+        alias = LICENSE_ALIASES.get(declared.casefold())
+        if alias:
+            return alias
+        return declared if _looks_like_spdx(declared) else None
     classifiers = {
         "License :: OSI Approved :: Apache Software License": "Apache-2.0",
-        "License :: OSI Approved :: BSD License": "BSD-3-Clause",
         "License :: OSI Approved :: MIT License": "MIT",
         "License :: OSI Approved :: Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
     }
@@ -86,6 +104,8 @@ def notices() -> Path:
             if name == "typing-extensions":
                 continue
             raise
+        copied_license = False
+        copied_sbom = False
         for file in dependency.files or ():
             if ".dist-info" not in str(file):
                 continue
@@ -94,9 +114,19 @@ def notices() -> Path:
             upstream_sbom = "sboms" in file.parts and file.name.endswith(".cdx.json")
             if not (license_file or upstream_sbom):
                 continue
+            copied_license = copied_license or license_file
+            copied_sbom = copied_sbom or upstream_sbom
             target = output / name / Path(*file.parts[1:])
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(dependency.locate_file(file), target)
+        if name in ("PySide6-Essentials", "shiboken6"):
+            if not copied_sbom:
+                raise RuntimeError(f"Upstream CycloneDX SBOM missing from the {name} wheel")
+        elif name == "libtorrent":
+            # The pinned libtorrent-COPYING.txt above is the shipped license text.
+            pass
+        elif not copied_license:
+            raise RuntimeError(f"No license file found in the {name} wheel; refusing to build notices")
         component = {
             "type": "library", "name": name, "version": dependency.version,
             "bom-ref": f"pypi:{name.lower()}@{dependency.version}",

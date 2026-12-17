@@ -35,9 +35,22 @@ class SpdxMetadataTests(unittest.TestCase):
         self.assertEqual(distribution_build.spdx_license(dependency),
                          "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only")
 
-    def test_maps_declared_bsd_alias(self):
+    def test_bare_bsd_license_is_ambiguous(self):
         dependency = FakeDistribution(FakeMetadata({"License": "BSD"}))
+        self.assertIsNone(distribution_build.spdx_license(dependency))
+
+    def test_libtorrent_bare_bsd_uses_pinned_copying_text(self):
+        dependency = FakeDistribution(FakeMetadata({"Name": "libtorrent", "License": "BSD"}))
         self.assertEqual(distribution_build.spdx_license(dependency), "BSD-3-Clause")
+
+    def test_unrecognized_declared_license_fails_closed(self):
+        dependency = FakeDistribution(FakeMetadata({"License": "Some Proprietary License"}))
+        self.assertIsNone(distribution_build.spdx_license(dependency))
+
+    def test_bsd_classifier_is_ambiguous(self):
+        dependency = FakeDistribution(FakeMetadata(
+            {}, ["License :: OSI Approved :: BSD License"]))
+        self.assertIsNone(distribution_build.spdx_license(dependency))
 
     def test_falls_back_to_license_classifier(self):
         dependency = FakeDistribution(FakeMetadata(
@@ -58,6 +71,20 @@ class PlatformRuntimeTests(unittest.TestCase):
 
     def test_platform_runtime_is_not_identified_for_other_libraries(self):
         self.assertIsNone(distribution_inventory.platform_runtime("libssl-3-x64.dll"))
+
+    def test_platform_wrap_preserves_unresolved_source_path(self):
+        component = distribution_inventory.platform_runtime("api-ms-win-crt-utility-l1-1-0.dll")
+        source = Path(r"C:\Windows\system32\api-ms-win-crt-utility-l1-1-0.dll")
+        wrapped = distribution_inventory.wrap_platform_runtime(
+            {"kind": "toolchain-or-unresolved"}, component, source)
+        self.assertEqual(wrapped["kind"], "platform-runtime")
+        self.assertEqual(wrapped["bundled_by"]["source_path"], str(source))
+
+    def test_platform_wrap_keeps_wheel_provenance(self):
+        component = distribution_inventory.platform_runtime("VCRUNTIME140.dll")
+        resolution = {"kind": "wheel", "package": "PySide6-Essentials", "version": "6.12.1"}
+        wrapped = distribution_inventory.wrap_platform_runtime(resolution, component, Path("VCRUNTIME140.dll"))
+        self.assertEqual(wrapped["bundled_by"], resolution)
 
 
 class PackagingNoticeInputTests(unittest.TestCase):
