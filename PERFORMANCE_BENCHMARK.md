@@ -473,7 +473,8 @@ source-path preservation; its sizes are recorded separately below.
 The packaged GitHub Actions run [50019977149](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50019977149)
 built the final candidate packages from `8af8b8b`, a rebuild of the `60934dd` candidate with
 fail-closed SPDX validation, notices license assertions and inventory source-path preservation.
-All four platform jobs passed, all six package SHA-256 manifests verified, and every packaged
+All four platform jobs passed, all six packages across the four per-platform SHA-256
+manifests verified, and every packaged
 smoke report passed `https_loopback` and `torrent_loopback` checks. Changes below are computed
 against the same draft release assets pinned to `028b6a3`; the intermediate `0b212a8` sizes are
 retained above.
@@ -495,7 +496,8 @@ Relative to the intermediate `0b212a8` candidate, the final run grew by 12,810 b
 The changes track the expanded notices/SBOM/license payload and runner disk-image
 variation; Linux remains smaller than the draft while both macOS DMGs are about 2% larger.
 Relative to the superseded `60934dd` candidate the rebuild changed sizes by at most
-199,818 bytes (macOS x86_64); every other package moved by under 5,500 bytes.
+199,818 bytes (macOS x86_64) and 54,485 bytes (macOS arm64); every Windows and Linux
+package moved by under 5,500 bytes.
 
 The CI packaged smoke runs are single point samples. Startup is Python entry to visible
 window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
