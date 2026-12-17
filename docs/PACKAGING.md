@@ -66,19 +66,36 @@ linked notices are shipped as `AppImage-runtime-LICENSE.txt` and
 `AppImage-runtime-third-party-LICENSE.txt`; those static components are not
 separate entries in the bundle file inventory.
 
-The `0b212a8` CI candidate passed all four platform packaging jobs in run
-[49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49691069989).
-The Windows Setup and Portable ZIP were 34,712,553 and 47,472,447 bytes; the
-Linux AppImage and Arch package were 67,406,328 and 72,300,285 bytes; and the
-macOS x86_64 and arm64 DMGs were 49,018,363 and 46,608,550 bytes. Every package
+The intermediate `0b212a8` candidate passed all four platform packaging jobs in
+run [49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49691069989).
+Its historical sizes and smoke samples remain in the
+[intermediate measurements](../PERFORMANCE_BENCHMARK.md#v1070-ci-candidate-packages-0b212a8).
+
+The final candidate `60934dd` passed all four platform packaging jobs in run
+[49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491).
+The Windows Setup and Portable ZIP were 34,712,316 and 47,485,422 bytes; the
+Linux AppImage and Arch package were 67,422,712 and 72,323,588 bytes; and the
+macOS x86_64 and arm64 DMGs were 49,981,583 and 47,590,818 bytes. Every package
 SHA-256 manifest and packaged smoke report passed, including HTTPS loopback
 trust and rejection plus torrent loopback verification. The Linux ELF
 compatibility report recorded glibc 2.35. Smoke timing, CPU and RSS samples are
-in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-ci-candidate-packages-0b212a8).
-Linux and both macOS inventories had no unresolved native files; the Windows
-inventory's 45 unresolved entries were API-set, UCRT and OpenSSL DLLs, addressed
-by the follow-up provenance classification for Microsoft platform runtime files
-and source-path recording for remaining Windows libraries.
+in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-final-candidate-packages-60934dd).
+The notices archives each carry 11 Python components with SPDX license
+expressions, the application dependency graph and three upstream Qt/PySide6
+CycloneDX SBOMs; Linux archives additionally carry the Debian common license
+texts and AppImage runtime notices, while macOS and Windows archives omit the
+Linux-only AppImage files. Linux (234 native records: 88 Debian packages, 50
+Python runtime files, 77 wheel files, 18 symlinks and 1 application executable)
+and both macOS (149 records each: 39 wheel files, 50 Python runtime files, 59
+symlinks and 1 application executable) inventories had no unresolved native
+files. The Windows inventory has 110 records: 35 wheel files, 19 Python runtime
+files, 53 Microsoft platform-runtime files, 1 application executable and 2
+`toolchain-or-unresolved` OpenSSL DLLs. PyInstaller's Windows PATH fallback
+resolved `_ssl.pyd`'s imports to
+`C:\Program Files\MySQL\MySQL Server 8.4\bin\libcrypto-3-x64.dll` and
+`C:\Program Files\MySQL\MySQL Server 8.4\bin\libssl-3-x64.dll`, which the
+inventory records with their `source_path`. Those entries and the
+corresponding-source and runtime-terms gaps below remain publication blockers.
 
 **Public distribution review remains open.** These are explicit publication
 blockers:
@@ -92,7 +109,9 @@ blockers:
   component, and confirm the notice/offer covers all bundled components.
 - Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and
   verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
-  Visual C++ runtime files. The final inventory records any unmatched source path.
+  Visual C++ runtime files. The `60934dd` Windows inventory records both OpenSSL
+  DLLs as `toolchain-or-unresolved` from
+  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`.
 - Confirm users can replace LGPL libraries and run compatible modified builds on
   each platform, including the documented local-signing procedure for modified
   macOS bundles.

@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 
 - Add native packaging recipes for Windows installer and portable builds, Linux AppImage and Arch builds, and separate Apple Silicon and Intel disk images.
 - Pin the build environment and wheel hashes. Add packaged trusted and untrusted HTTPS checks, SHA-256 manifests and native dependency inventories.
-- Reduce Linux package size with targeted symbol cleanup and AppImage compression settings. The Linux AppImage fell from 71,268,856 to 67,406,328 bytes and the Arch package from 73,734,881 to 72,300,285 bytes in the CI candidate comparison.
+- Reduce Linux package size with targeted symbol cleanup and AppImage compression settings. In the final candidate comparison against the draft assets, the Linux AppImage fell from 71,268,856 to 67,422,712 bytes and the Arch package from 73,734,881 to 72,323,588 bytes.
 - Correct third-party notices and licensing metadata: record SPDX license expressions and dependency links in the CycloneDX SBOM, include wheel license texts and upstream Qt/PySide6 SBOMs, ship AppImage runtime and third-party license texts, and classify Microsoft platform runtime files in the native inventory. Documented remaining corresponding-source, Windows OpenSSL and signing/notarization gates as publication blockers.
 
 ## [10.6.1] — 2026-12-15

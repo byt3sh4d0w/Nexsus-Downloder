@@ -64,9 +64,12 @@ Bundled runtime and packaging components:
   runtimes still need corresponding-source and license verification; see the publication
   gates in `docs/PACKAGING.md`.
 - **Windows OpenSSL DLLs**: Windows packages include `libcrypto-3-x64.dll` and
-  `libssl-3-x64.dll` needed by CPython's `_ssl` module. Their exact build origin must be
-  matched to a pinned OpenSSL distribution or CPython build before public binary
-  distribution; the native inventory records any unmatched source path.
+  `libssl-3-x64.dll` needed by CPython's `_ssl` module. In the `60934dd` CI candidate,
+  PyInstaller's Windows PATH fallback collected both DLLs from
+  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; the native inventory records both as
+  `toolchain-or-unresolved` with that source path. Their exact build origin must be
+  replaced by a pinned OpenSSL distribution or CPython build before public binary
+  distribution.
 
 ## Bundled assets
 

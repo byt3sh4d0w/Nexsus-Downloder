@@ -2,7 +2,7 @@
 
 ## Current development checkpoint
 
-- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. The baseline draft is pinned to `028b6a3`. The CI candidate `0b212a8` adds Linux size reductions (AppImage 71,268,856 to 67,406,328 bytes; Arch package 73,734,881 to 72,300,285 bytes), frozen HTTPS checks, and native dependency inventories; all four packaging jobs passed. Follow-up notice/SBOM/licensing work adds SPDX license expressions, wheel license files and upstream Qt/PySide6 SBOMs, AppImage runtime license texts, and Windows platform runtime classification. Remaining corresponding-source, Windows OpenSSL and signing/notarization gates are explicit publication blockers. See [packaging procedures and distribution review](docs/PACKAGING.md).
+- v10.7.0 packaging is in development on `codex/v10.7.0-packaging`. The baseline draft is pinned to `028b6a3`. The final CI candidate is `60934dd`; packaging run [49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491) passed all four platforms with the Linux AppImage at 67,422,712 bytes and the Arch package at 72,323,588 bytes (down 5.40% and 1.91% from the draft). The candidate includes frozen HTTPS/torrent smoke checks, SPDX license expressions, wheel license files and upstream Qt/PySide6 SBOMs, AppImage runtime license texts, and Windows platform runtime classification. Required tests and lint passed on `60934dd`; the packaging lock ran 312 tests plus 9 responsive-layout tests. The Windows native inventory still records two `toolchain-or-unresolved` OpenSSL DLLs collected from the runner's MySQL 8.4 directory, and Qt/PySide6 and AppImage runtime corresponding-source, Microsoft runtime terms and signing/notarization remain explicit publication blockers. See [packaging procedures and distribution review](docs/PACKAGING.md).
 
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,
@@ -38,7 +38,9 @@ The application runs from source on Python 3.12 or 3.13. Create and activate
 an isolated environment with `python -m venv .venv`, install with
 `python -m pip install -r requirements-dev.txt`, and launch with
 `python main.py`. See the [platform setup](README.md#installation) for
-`run_nexus.sh` and `run_nexus.bat`. Packaged builds remain planned.
+`run_nexus.sh` and `run_nexus.bat`. Native packages are built and verified in the
+packaging CI; public binary publication remains blocked by the licensing,
+corresponding-source and code-signing gates in [docs/PACKAGING.md](docs/PACKAGING.md).
 
 Use `python -m unittest tests.test_multinet` for focused HTTP scheduler tests
 and `python -m unittest discover -s tests -v` for the full suite. Set

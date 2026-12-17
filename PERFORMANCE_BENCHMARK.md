@@ -467,5 +467,52 @@ load varies.
 The candidate Linux AppImage passed glibc 2.35 compatibility inspection. Logs for the run
 record 303 tests plus 9 responsive-layout tests passing against the hash-locked packaging
 environment. Notice generation and native provenance improved in the follow-up packaging
-commit; the corresponding final CI run supersedes these artifacts without changing the
-candidate size comparison above.
+commit; the final candidate `60934dd` added notices, wheel license files and upstream SBOMs,
+so its sizes are recorded separately below.
+
+#### v10.7.0 final candidate packages (`60934dd`)
+
+The packaged GitHub Actions run [49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491)
+built the final candidate packages from `60934dd`. All four platform jobs passed, all six
+package SHA-256 manifests verified, and every packaged smoke report passed
+`https_loopback` and `torrent_loopback` checks. Changes below are computed against the same
+draft release assets pinned to `028b6a3`; the intermediate `0b212a8` sizes are retained
+above.
+
+| Package | Draft bytes | Final candidate bytes | Change |
+| --- | ---: | ---: | ---: |
+| Windows x64 Setup | 34,699,413 | 34,712,316 | +0.04% |
+| Windows x64 Portable ZIP | 47,471,450 | 47,485,422 | +0.03% |
+| Linux x86_64 AppImage | 71,268,856 | 67,422,712 | -5.40% |
+| Arch x86_64 package | 73,734,881 | 72,323,588 | -1.91% |
+| macOS x86_64 DMG | 48,936,023 | 49,981,583 | +2.14% |
+| macOS arm64 DMG | 46,606,468 | 47,590,818 | +2.11% |
+
+Relative to the intermediate `0b212a8` candidate, the final run grew by 12,975 bytes
+(Windows Portable), 16,384 bytes (AppImage), 23,303 bytes (Arch package), 963,220 bytes
+(macOS x86_64) and 982,268 bytes (macOS arm64), while Windows Setup shrank by 237 bytes.
+The changes track the expanded notices/SBOM/license payload and runner disk-image
+variation; Linux remains smaller than the draft while both macOS DMGs are about 2% larger.
+
+The CI packaged smoke runs are single point samples. Startup is Python entry to visible
+window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
+during that sample. Each smoke also performs the same 1 MiB loopback HTTP fixture and a
+local torrent transfer. They are not cold-start or steady-state measurements and runner
+load varies.
+
+| Packaged smoke | Draft startup / RSS / idle CPU | Final startup / RSS / idle CPU | Final HTTP fixture |
+| --- | --- | --- | ---: |
+| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.361 s / 120.57 MiB / 1.05% | 0.508 s |
+| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.244 s / 115.81 MiB / 2.86% | 0.506 s |
+| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 0.706 s / 115.91 MiB / 4.67% | 0.525 s |
+| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 3.388 s / 145.41 MiB / 4.74% | 0.526 s |
+| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 2.324 s / 167.25 MiB / 9.40% | 0.557 s |
+| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 5.253 s / 134.18 MiB / 20.11% | 0.560 s |
+
+The final Linux AppImage passed glibc 2.35 compatibility inspection. The packaging lock ran
+312 tests plus 9 responsive-layout tests, and the required hosted matrix passed all 312
+tests plus 9 responsive-layout tests on Linux, Windows and macOS for Python 3.12 and 3.13.
+The Windows native inventory still records the two OpenSSL DLLs collected from the runner's
+MySQL 8.4 directory as `toolchain-or-unresolved`; publication remains blocked pending the
+corresponding-source, runtime-terms and signing gates in
+[docs/PACKAGING.md](docs/PACKAGING.md).

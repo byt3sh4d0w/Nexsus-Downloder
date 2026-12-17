@@ -1,54 +1,65 @@
-# Release Checklist - Nexus Downloader v10.5
+# Release Checklist — Nexus Downloader v10.7.0
 
-## 1. License
-- [x] LICENSE present, MIT text complete.
-- [x] Ayush Sharma confirmed the copyright notice and MIT authorization for his original application code.
+This checklist tracks the v10.7.0 packaging review. The historical v10.5 checklist
+is preserved in the repository history.
+
+## 1. License and notices
+
+- [x] `LICENSE` contains the complete MIT text for Ayush Sharma's application code.
 - [x] Logo provenance and redistribution permission are recorded in `THIRD_PARTY_NOTICES.md`.
+- [x] `THIRD_PARTY_NOTICES.md` lists the pinned PySide6/shiboken6, HTTP, torrent and
+  typing dependencies with accurate SPDX licenses, upstream sources and copyright notices.
+- [x] Notices archives include wheel license texts, upstream Qt/PySide6 CycloneDX SBOMs,
+  Debian common license texts on Linux, and the AppImage runtime MIT and third-party
+  license texts (`AppImage-runtime-LICENSE.txt`, `AppImage-runtime-third-party-LICENSE.txt`).
+- [x] `bom.cdx.json` records SPDX license expressions, `bom-ref` identifiers and the
+  application dependency graph.
+- [x] `native-inventory.json` records per-file SHA-256 digests and provenance, including
+  Debian package/source details on Linux, wheel/CPython matches on macOS, Microsoft
+  platform runtime classification on Windows, and two remaining Windows OpenSSL entries
+  recorded as `toolchain-or-unresolved` with source paths.
 
-## 2. Third-party notices
-- [x] THIRD_PARTY_NOTICES.md lists direct dependencies and their licenses:
-  PySide6 (LGPL-3.0), httpx (Apache-2.0), psutil (BSD-3-Clause), libtorrent (Boost-1.0).
-- [ ] Transitive dependencies were not inventoried. PySide6 pulls in Qt libraries
-  whose distribution obligations must be checked before packaging binaries.
+## 2. Packaging
 
-## 3. README
-- [x] README links to PRD/DESIGN/ARCHITECTURE/DATABASE/API/DATA_SOURCES/
-  SECURITY_MODEL/TEST_PLAN/AGENTS/IMPLEMENTATION_PLAN.
-- [ ] README should link to the LICENSE and state the licensing of the app vs.
-  its dependencies.
+- [x] PyInstaller onedir recipes exist for Windows installer/portable, Linux AppImage,
+  Arch package and macOS Intel/Apple Silicon DMGs.
+- [x] Build inputs and wheel hashes are pinned in `distribution/requirements-build.txt`.
+- [x] Qt and PySide6 shared libraries remain replaceable; `distribution/licenses/Qt-open-source.md`
+  documents the replacement procedure for each package format.
+- [x] CI smoke checks cover packaged HTTPS trust/rejection, torrent loopback transfer,
+  SQLite/settings/icon behavior, CPU, RSS and startup timing.
+- [x] `60934dd` packaging run [49870124491](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49870124491)
+  verified all four platforms and the final notices/SBOM/provenance artifacts.
 
-## 3. Packaging
-- [x] requirements.txt present and matches the installed versions.
-- [ ] No build/packaging script exists in the repository. A PyInstaller/PySide6
-  build recipe must be added before a binary distribution is attempted.
-- [ ] Qt shared libraries: under LGPL-3.0 a packaged binary must let the user replace
-  the Qt libraries. This must be documented for any binary release.
+## 3. Publication blockers (must close before public binary release)
 
-## 4. Secrets scan
-- [x] No API keys, tokens or credentials found in source or settings defaults.
-- [x] FreeLLMAPI is a coding-environment tool, not a runtime dependency.
+- [ ] Match exact Qt/PySide6 wheel-bundled modules and statically linked third-party
+  code to corresponding source or a compliant written offer.
+- [ ] Provide corresponding source or a compliant written offer for the exact AppImage
+  type2 runtime build, including statically linked LGPL-2.1 libfuse.
+- [ ] Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and verify
+  Microsoft runtime redistribution terms for bundled UCRT/API-set and Visual C++ files.
+  The `60934dd` Windows inventory records two unresolved OpenSSL DLLs collected from
+  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; Linux and both macOS inventories have
+  no unresolved native files.
+- [ ] Verify users can replace LGPL libraries and run compatible modified builds on
+  each platform, including local signing for modified macOS bundles.
+- [ ] Complete trusted code signing/notarization (macOS is ad-hoc signed; Windows
+  packages have no trusted publisher signature).
 
-## 5. Tests
-- [x] python -m compileall -q . clean.
-- [x] tests.test_nexus: 19/19 OK.
-- [x] tests.test_multinet: 31/32 OK (1 load-sensitive benchmark failure).
-- [ ] tests.test_regressions / tests.test_ui: several failures under investigation
-  (see TEST_RESULTS.md).
-- [ ] tests.test_torrent / tests.test_torrent_flow not executed.
-- [ ] Python 3.13 not checked (only 3.12 available here).
+## 4. Tests and documentation
 
-## 6. Documentation
-- [x] docs/AGENT_PROGRESS.md, BUG_FIX_REPORT.md, PROJECT_AUDIT.md,
-  MULTI_NETWORK_DESIGN.md, TEST_RESULTS.md, RELEASE_CHECKLIST.md.
-- [x] DESIGN.md updated to describe the implemented palette/combiner.
+- [x] Final required CI checks passed on `60934dd`: 312 tests plus 9 responsive-layout
+  tests on Linux, Windows and macOS for Python 3.12 and 3.13; lint and ruff passed.
+  `tests.test_distribution` covers SPDX metadata and platform runtime classification.
+- [x] README, CHANGELOG, DEVELOPMENT_PROGRESS, PERFORMANCE_BENCHMARK and docs/PACKAGING
+  record verified final package sizes, smoke metrics, notices/SBOM evidence and publication blockers.
+- [x] Local `compileall`, `git diff --check`, focused distribution tests and the
+  performance dashboard check pass.
+- [x] Working branch committed and pushed to PR #14; draft release assets preserved.
 
-## 7. Git
-- [x] Working branch used; original working copy preserved.
-- [ ] No commit made (no authorization to commit/push).
+## Verdict
 
-## 8. Verdict
-READY WITH WARNINGS.
-- The core download engine, scheduler and GUI are functional and tested.
-- Remaining: run the failing UI/regression tests to green,
-  exercise torrent tests, add a packaging recipe, and check Python 3.13 + transitive
-  dependency licenses before a binary release.
+**Not ready for public release.** Packages pass build, integrity and smoke verification,
+but the licensing/corresponding-source, Windows OpenSSL/runtime and code-signing gates
+above remain open publication blockers.
