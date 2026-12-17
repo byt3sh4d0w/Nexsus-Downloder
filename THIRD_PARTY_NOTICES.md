@@ -10,8 +10,9 @@ The v10.7.0 native packages use the hash-locked Python 3.12.16 wheels in
 `distribution/requirements-build.txt`. Source installations may use newer compatible
 versions allowed by `requirements.txt`. Package notices archives include the license
 files shipped in each wheel where upstream provides them (the build fails if a
-non-Qt wheel has none), upstream CycloneDX SBOMs for Qt/PySide6, and the pinned
-texts under `distribution/licenses`.
+non-Qt, non-libtorrent wheel has none; libtorrent uses the pinned
+`libtorrent-COPYING.txt` and Qt wheels must ship their CycloneDX SBOMs), upstream
+CycloneDX SBOMs for Qt/PySide6, and the pinned texts under `distribution/licenses`.
 
 | Component | Pinned version | License | Upstream / source | Copyright notice |
 |---|---:|---|---|---|

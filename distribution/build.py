@@ -29,26 +29,36 @@ LICENSE_ALIASES = {
 LICENSE_OVERRIDES = {"libtorrent": "BSD-3-Clause"}
 
 
+_BARE_SPDX_IDS = {"0bsd", "isc", "mit", "unlicense", "wtfpl", "zlib"}
+
+
 def _looks_like_spdx(expression: str) -> bool:
-    # Fail closed: only pass a declared license through when it has SPDX
-    # expression structure. Bare words such as "BSD" or "GPL" are ambiguous.
-    if not expression:
+    # Fail closed: every license token must look like an SPDX license id
+    # (hyphenated, a "+" suffix, a LicenseRef, or a known bare id). Bare words
+    # such as "BSD" or prose such as "Some Proprietary License" are ambiguous.
+    tokens = expression.replace("(", " ( ").replace(")", " ) ").split()
+    if not tokens:
         return False
-    if any(token in expression for token in (" OR ", " AND ", " WITH ")) or "-" in expression or "+" in expression:
-        return all(char.isalnum() or char in ".+- " for char in expression)
-    return False
+    for token in tokens:
+        if token in ("(", ")", "AND", "OR", "WITH"):
+            continue
+        token = token.removesuffix("+")
+        if "-" in token or token.casefold() in _BARE_SPDX_IDS:
+            if all(char.isalnum() or char in ".+-" for char in token):
+                continue
+        return False
+    return True
 
 
 def spdx_license(dependency) -> str | None:
     metadata = dependency.metadata
     expression = (metadata.get("License-Expression") or "").strip()
-    if expression:
+    if expression and _looks_like_spdx(expression):
         return expression
     declared = (metadata.get("License") or "").strip()
     if declared:
-        override = LICENSE_OVERRIDES.get((metadata.get("Name") or "").casefold())
-        if override:
-            return override
+        if declared.casefold() == "bsd" and (metadata.get("Name") or "").casefold() in LICENSE_OVERRIDES:
+            return LICENSE_OVERRIDES[(metadata.get("Name") or "").casefold()]
         alias = LICENSE_ALIASES.get(declared.casefold())
         if alias:
             return alias
@@ -133,8 +143,9 @@ def notices() -> Path:
             "purl": f"pkg:pypi/{name.lower()}@{dependency.version}",
         }
         expression = spdx_license(dependency)
-        if expression:
-            component["licenses"] = [{"expression": expression}]
+        if not expression:
+            raise RuntimeError(f"No SPDX license expression could be determined for {name}; refusing to build notices")
+        component["licenses"] = [{"expression": expression}]
         components.append(component)
     application_ref = f"{NAME.lower().replace(' ', '-')}@{VERSION}"
     data = {

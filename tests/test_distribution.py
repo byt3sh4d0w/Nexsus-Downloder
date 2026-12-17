@@ -39,6 +39,15 @@ class SpdxMetadataTests(unittest.TestCase):
         dependency = FakeDistribution(FakeMetadata({"License": "BSD"}))
         self.assertIsNone(distribution_build.spdx_license(dependency))
 
+    def test_invalid_license_expression_fails_closed_to_declared(self):
+        dependency = FakeDistribution(FakeMetadata({
+            "License-Expression": "BSD", "License": "MIT"}))
+        self.assertEqual(distribution_build.spdx_license(dependency), "MIT")
+
+    def test_libtorrent_override_requires_bare_bsd_declaration(self):
+        dependency = FakeDistribution(FakeMetadata({"Name": "libtorrent", "License": "MIT"}))
+        self.assertEqual(distribution_build.spdx_license(dependency), "MIT")
+
     def test_libtorrent_bare_bsd_uses_pinned_copying_text(self):
         dependency = FakeDistribution(FakeMetadata({"Name": "libtorrent", "License": "BSD"}))
         self.assertEqual(distribution_build.spdx_license(dependency), "BSD-3-Clause")
