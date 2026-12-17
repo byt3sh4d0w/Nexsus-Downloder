@@ -34,7 +34,7 @@ Bundled runtime and packaging components:
 |---|---:|---|---|---|
 | CPython runtime and bundled extension modules | 3.12.16 | PSF-2.0 plus bundled library licenses | https://www.python.org/downloads/release/python-31216/ | Includes OpenSSL, SQLite, libffi, expat, bzip2, xz, zlib and other native dependencies listed in the native inventory. |
 | PyInstaller bootloader | 6.22.3 | GPL-2.0-or-later with the PyInstaller Bootloader Exception | https://pyinstaller.org/ · https://github.com/pyinstaller/pyinstaller/tree/v6.22.3 | Notice in `PyInstaller-COPYING.txt`; the exception permits distributing bundled applications under their own license. |
-| AppImage type2 runtime (Linux AppImage only) | 20251108 | MIT, plus statically linked third-party code | https://github.com/AppImage/type2-runtime/tree/20251108 | Contains musl libc (MIT), libfuse (LGPL-2.1), squashfuse (BSD-2-Clause), libzstd (BSD-3-Clause) and zlib (zlib license). Notices in `AppImage-runtime-LICENSE.txt` and `AppImage-runtime-third-party-LICENSE.txt`. |
+| AppImage type2 runtime (Linux AppImage only) | 20251108 (commit `dd6cebedcbddde9c82f89b011e8e1d40b6e43868`) | MIT, plus statically linked third-party code | https://github.com/AppImage/type2-runtime/tree/20251108 | Contains musl libc (MIT), libfuse 3.15.0 (LGPL-2.1-only, statically linked with local patch `mount.c.diff`), squashfuse 0.5.2 (BSD-2-Clause), libzstd (BSD-3-Clause), zlib (zlib license) and mimalloc (MIT; linked but absent from the runtime's own list — text included here). Notices in `AppImage-runtime-LICENSE.txt` and `AppImage-runtime-third-party-LICENSE.txt`. Source archives and hashes are listed in `SOURCE_OFFER.md`; musl/zstd/zlib/mimalloc versions float with Alpine 3.21 packages and are not pinned by the upstream tag. |
 
 ### Notes
 
@@ -45,10 +45,14 @@ Bundled runtime and packaging components:
   in their original replaceable files in the portable directory, extracted AppImage or
   copied macOS app bundle; `Qt-open-source.md` documents the replacement procedure and
   upstream source references. The upstream Qt/PySide6 CycloneDX SBOMs are included with
-  the packaged notices. Note: the upstream macOS Intel wheel ships SBOM documents that
-  self-describe as Darwin arm64 builds and are byte-identical to the Apple Silicon
-  wheel's SBOMs; this mismatch is recorded as a publication blocker in
-  `docs/PACKAGING.md`.
+  the packaged notices. Note: upstream PySide6-Essentials/shiboken6 6.12.1 publish a
+  single `macosx_14_0_universal2` wheel for both Mac architectures. Its bundled
+  CycloneDX SBOMs (copied verbatim into these notices) self-describe as "Darwin (arm64)"
+  builds in `metadata.component.description`; that label describes upstream's SBOM
+  generation host, not this package's architecture — the wheel's Mach-O binaries are
+  fat (x86_64 + arm64). Our `bom.cdx.json` records this discrepancy on the
+  PySide6-Essentials/shiboken6 components (`nexus:upstream-sbom-build-label`,
+  `nexus:target`).
 - **httpx / httpcore / idna / psutil**: BSD-3-Clause. The wheel license texts are included.
 - **anyio / h11**: MIT. The wheel license texts are included.
 - **certifi**: MPL-2.0. The wheel license text is included and the upstream source archive
@@ -72,12 +76,14 @@ Bundled runtime and packaging components:
   runtimes still need corresponding-source and license verification; see the publication
   gates in `docs/PACKAGING.md`.
 - **Windows OpenSSL DLLs**: Windows packages include `libcrypto-3-x64.dll` and
-  `libssl-3-x64.dll` needed by CPython's `_ssl` module. In the `60934dd` CI candidate,
-  PyInstaller's Windows PATH fallback collected both DLLs from
-  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; the native inventory records both as
-  `toolchain-or-unresolved` with that source path. Their exact build origin must be
-  replaced by a pinned OpenSSL distribution or CPython build before public binary
-  distribution.
+  `libssl-3-x64.dll` needed by CPython's `_ssl` module. The build pins collection to
+  the OpenSSL 3.5.10 DLLs shipped in `DLLs\` with the hash-pinned PBS CPython 3.12.16
+  build (`distribution/build.py` prepends that directory to the PATH given to
+  PyInstaller, excludes `MySQL Server` PATH entries, and fails the build if the DLLs
+  are absent); the Apache-2.0 text is shipped as `OpenSSL-Apache-2.0.txt`. Earlier
+  candidates (e.g. `8af8b8b`) predated this pinning and collected both DLLs from the
+  CI runner's MySQL 8.4 `bin` directory, where the inventory recorded them as
+  `toolchain-or-unresolved` with that source path.
 
 ## Bundled assets
 
@@ -101,6 +107,6 @@ third-party output. This notice makes no claim of exclusive copyright in the log
   build configuration or patch set of third-party wheels; public distribution remains
   blocked until the corresponding-source review in `docs/PACKAGING.md` is closed.
 - The AppImage type2 runtime is statically linked into the Linux AppImage launcher, so its
-  musl, libfuse, squashfuse, zstd and zlib components are not listed as separate files in
-  the bundle native inventory. The pinned runtime MIT notice and the bundled third-party
-  license texts are included in Linux notices archives.
+  musl, libfuse, squashfuse, zstd, zlib and mimalloc components are not listed as separate
+  files in the bundle native inventory. The pinned runtime MIT notice and the bundled
+  third-party license texts are included in Linux notices archives.

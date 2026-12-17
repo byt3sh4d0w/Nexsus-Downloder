@@ -70,6 +70,54 @@ class SpdxMetadataTests(unittest.TestCase):
         self.assertIsNone(distribution_build.spdx_license(FakeDistribution(FakeMetadata())))
 
 
+class UpstreamSbomAnnotationTests(unittest.TestCase):
+    def test_darwin_qt_components_are_annotated(self):
+        from unittest import mock
+        with mock.patch.object(distribution_build.sys, "platform", "darwin"):
+            properties = distribution_build.upstream_sbom_properties("PySide6-Essentials")
+        self.assertIsNotNone(properties)
+        names = {prop["name"] for prop in properties}
+        self.assertEqual(names, {"nexus:upstream-sbom-build-label", "nexus:target"})
+
+    def test_non_darwin_and_other_components_are_not_annotated(self):
+        from unittest import mock
+        with mock.patch.object(distribution_build.sys, "platform", "darwin"):
+            self.assertIsNone(distribution_build.upstream_sbom_properties("httpx"))
+        with mock.patch.object(distribution_build.sys, "platform", "linux"):
+            self.assertIsNone(distribution_build.upstream_sbom_properties("PySide6-Essentials"))
+
+
+class WindowsBuildEnvTests(unittest.TestCase):
+    def test_missing_pinned_openssl_dlls_fail(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(distribution_build.sys, "base_prefix", tmp):
+                with self.assertRaises(SystemExit):
+                    distribution_build.windows_build_env({"PATH": "C:\\Windows"})
+
+    def test_openssl_dlls_are_pinned_first_and_mysql_removed(self):
+        import tempfile
+        from pathlib import Path as _P
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            dlls = _P(tmp) / "DLLs"
+            dlls.mkdir()
+            for name in ("libssl-3-x64.dll", "libcrypto-3-x64.dll"):
+                (dlls / name).touch()
+            sep = distribution_build.os.pathsep
+            environ = {"PATH": sep.join(["/opt/mysql server/bin", "/Windows/System32"]),
+                       "OTHER": "x"}
+            with mock.patch.object(distribution_build.sys, "base_prefix", tmp):
+                env = distribution_build.windows_build_env(environ)
+            entries = env["PATH"].split(distribution_build.os.pathsep)
+            self.assertEqual(entries[0], str(dlls))
+            self.assertEqual(entries[1], tmp)
+            self.assertIn("/Windows/System32", entries)
+            self.assertFalse(any("mysql" in e.casefold() for e in entries))
+            self.assertEqual(env["OTHER"], "x")
+
+
 class PlatformRuntimeTests(unittest.TestCase):
     def test_windows_api_set_and_ucrt_are_identified(self):
         for name in ("api-ms-win-crt-runtime-l1-1-0.dll", "ucrtbase.dll", "VCRUNTIME140.dll"):
@@ -132,6 +180,15 @@ class PackagingNoticeInputTests(unittest.TestCase):
         }
         present = {path.name for path in (ROOT / "distribution/licenses").iterdir() if path.is_file()}
         self.assertTrue(required <= present, sorted(required - present))
+
+    def test_source_offer_lists_verified_archive_hashes(self):
+        text = (ROOT / "docs/SOURCE_OFFER.md").read_text(encoding="utf-8")
+        for digest in (
+            "cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f",
+            "70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0",
+            "dd6cebedcbddde9c82f89b011e8e1d40b6e43868",
+        ):
+            self.assertIn(digest, text)
 
 
 if __name__ == "__main__":

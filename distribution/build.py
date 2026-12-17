@@ -1,6 +1,7 @@
 """Build the same PyInstaller onedir application on each target host."""
 import importlib.metadata as metadata
 import json
+import os
 import platform
 import plistlib
 import runpy
@@ -74,6 +75,21 @@ def spdx_license(dependency) -> str | None:
     return None
 
 
+def upstream_sbom_properties(name: str) -> list[dict] | None:
+    # Upstream ships one macosx universal2 wheel whose bundled SBOMs describe
+    # their arm64 generation host. Keep those files verbatim and annotate the
+    # discrepancy on our own BOM components instead of rewriting upstream data.
+    if sys.platform != "darwin" or name not in ("PySide6-Essentials", "shiboken6"):
+        return None
+    return [
+        {"name": "nexus:upstream-sbom-build-label",
+         "value": "Darwin (arm64) - upstream metadata.component.description in the "
+                  "single macosx universal2 wheel's verbatim SBOM; describes "
+                  "upstream's SBOM generation host, not this package"},
+        {"name": "nexus:target", "value": f"Darwin ({platform.machine()})"},
+    ]
+
+
 def strip_linux_symbols() -> None:
     root = DIST / NAME / "_internal"
     # Keep dynamic exports intact. These two binaries account for most of the
@@ -98,8 +114,11 @@ def notices() -> Path:
     output.mkdir(parents=True)
     for filename in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copyfile(ROOT / filename, output / filename)
+    shutil.copyfile(ROOT / "docs/SOURCE_OFFER.md", output / "SOURCE_OFFER.md")
     for license_file in sorted((ROOT / "distribution/licenses").iterdir()):
         if license_file.name.startswith("AppImage-") and sys.platform != "linux":
+            continue
+        if license_file.name.startswith("OpenSSL-") and sys.platform != "win32":
             continue
         shutil.copyfile(license_file, output / license_file.name)
     bootloader = metadata.distribution("pyinstaller")
@@ -146,6 +165,9 @@ def notices() -> Path:
         if not expression:
             raise RuntimeError(f"No SPDX license expression could be determined for {name}; refusing to build notices")
         component["licenses"] = [{"expression": expression}]
+        properties = upstream_sbom_properties(name)
+        if properties:
+            component["properties"] = properties
         components.append(component)
     application_ref = f"{NAME.lower().replace(' ', '-')}@{VERSION}"
     data = {
@@ -192,6 +214,21 @@ def macos_icon() -> Path:
     return icon
 
 
+def windows_build_env(environ) -> dict:
+    # Pin OpenSSL collection to the DLLs shipped with the pinned PBS CPython
+    # build (OpenSSL 3.5.10). Without this, PyInstaller's PATH fallback can
+    # collect libssl/libcrypto from unrelated PATH entries (e.g. the CI
+    # runner's MySQL Server bin directory).
+    dlls_dir = Path(sys.base_prefix) / "DLLs"
+    for name in ("libssl-3-x64.dll", "libcrypto-3-x64.dll"):
+        if not (dlls_dir / name).is_file():
+            raise SystemExit(f"Missing pinned CPython DLL: {dlls_dir / name}")
+    entries = [str(dlls_dir), str(sys.base_prefix)]
+    entries += [entry for entry in environ.get("PATH", "").split(os.pathsep)
+                if entry and "mysql server" not in entry.casefold()]
+    return {**environ, "PATH": os.pathsep.join(entries)}
+
+
 def build() -> None:
     if sys.version_info[:2] != (3, 12):
         raise SystemExit("Packaging requires the pinned Python 3.12 build environment.")
@@ -215,7 +252,8 @@ def build() -> None:
         command += ["--windowed", "--icon", str(macos_icon()),
                     "--osx-bundle-identifier", "io.github.byt3sh4d0w.NexusDownloader"]
     command.append(str(ROOT / "distribution/launcher.py"))
-    subprocess.run(command, cwd=ROOT, check=True)
+    env = windows_build_env(os.environ) if sys.platform == "win32" else None
+    subprocess.run(command, cwd=ROOT, check=True, env=env)
     if sys.platform == "linux":
         strip_linux_symbols()
     if sys.platform == "darwin":

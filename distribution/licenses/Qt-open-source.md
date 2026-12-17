@@ -30,17 +30,21 @@ application continues to load the replacement libraries.
 
 - **Windows portable/installed:** replace files in `_internal/PySide6` (and matching
   `_internal/PySide6/plugins` files). The installer also copies the portable tree.
-- **Linux AppImage:** extract with `./Nexus-Downloader-v10.7.0-Linux-x86_64.AppImage --appimage-extract`
-  or use the unpacked portable tree, replace the files under
-  `squashfs-root/usr/lib/nexus-downloader/_internal/PySide6`, and run with
-  `APPIMAGE_EXTRACT_AND_RUN=1` or a repacked AppImage. The Arch package installs the same
-  replaceable tree under `/usr/lib/nexus-downloader`.
+- **Linux AppImage:** extract with `./Nexus-Downloader-v10.7.0-Linux-x86_64.AppImage --appimage-extract`,
+  replace the files under
+  `squashfs-root/usr/lib/nexus-downloader/_internal/PySide6`, and run the extracted
+  tree (`squashfs-root/AppRun`) or a repacked AppImage built with the pinned
+  `appimagetool`/`runtime-x86_64`. Note `APPIMAGE_EXTRACT_AND_RUN=1` runs the embedded
+  tree, so it does not prove a modified extracted tree works. The Arch package installs
+  the same replaceable tree under `/usr/lib/nexus-downloader`.
 - **macOS:** copy the app bundle, replace matching files under `Contents/Frameworks`, then
   sign the modified bundle with a valid local signature under the applicable macOS policy
   (for example `codesign --force --deep --sign - "Nexus Downloader.app"` for local testing,
   or a trusted identity for distribution).
 
 The application source and packaging scripts are available in the Nexus Downloader
-repository, so users can also rebuild against a modified Qt. The exact build configuration
-and patch set of the upstream Qt/PySide6 wheels still requires corresponding-source
-verification before public binary distribution; see `docs/PACKAGING.md`.
+repository, so users can also rebuild against a modified Qt. Corresponding-source
+archives and the written source offer are documented in `SOURCE_OFFER.md` (included in
+the notices archive). The exact build configuration and patch set of the upstream
+Qt/PySide6 wheels still requires corresponding-source verification before public binary
+distribution; see `docs/PACKAGING.md`.

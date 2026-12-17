@@ -35,19 +35,24 @@ is preserved in the repository history.
 
 ## 3. Publication blockers (must close before public binary release)
 
-- [ ] Match exact Qt/PySide6 wheel-bundled modules and statically linked third-party
-  code to corresponding source or a compliant written offer.
-- [ ] Provide corresponding source or a compliant written offer for the exact AppImage
-  type2 runtime build, including statically linked LGPL-2.1 libfuse.
-- [ ] Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and verify
-  Microsoft runtime redistribution terms for bundled UCRT/API-set and Visual C++ files.
-  The `8af8b8b` Windows inventory records two unresolved OpenSSL DLLs collected from
-  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`; Linux and both macOS inventories have
-  no unresolved native files.
-- [ ] Correct or replace the upstream Qt/PySide6 SBOMs in the macOS Intel archive;
-  the Intel wheel ships arm64-self-describing SBOMs byte-identical to Apple Silicon's.
+- [ ] Verify exact Qt/PySide6 wheel-build correspondence to the official 6.12.1
+  release archives. `SOURCE_OFFER.md` lists the archives/hashes and a written offer;
+  wheel build-configuration equivalence is not yet proven.
+- [ ] Confirm corresponding source for the exact AppImage type2 runtime build
+  (`20251108`), including statically linked LGPL-2.1-only libfuse 3.15.0 and its
+  local patch. Floating Alpine 3.21 component versions remain unpinned upstream.
+- [ ] Verify Microsoft runtime redistribution terms for bundled UCRT/API-set and
+  Visual C++ files (unmodified redistributable files only). Windows OpenSSL DLLs are
+  now pinned by the build to the OpenSSL 3.5.10 copies in the pinned PBS CPython
+  `DLLs\` (build fails if absent; Apache-2.0 text shipped) — confirm both classify
+  as `python-runtime-distribution` in the next CI inventory (earlier candidates
+  recorded them unresolved from the runner's MySQL 8.4 bin).
+- [ ] Seek an upstream correction (or explicitly accept the annotated verbatim copy)
+  for the Qt/PySide6 macOS SBOMs: the single universal2 wheel's SBOMs self-describe
+  as Darwin (arm64) builds, including in the Intel archive.
 - [ ] Verify users can replace LGPL libraries and run compatible modified builds on
-  each platform, including local signing for modified macOS bundles.
+  each platform, including local signing for modified macOS bundles. Protocol is
+  documented in `SOURCE_OFFER.md`; no modified-library replacement run evidenced yet.
 - [ ] Complete trusted code signing/notarization (macOS is ad-hoc signed; Windows
   packages have no trusted publisher signature).
 

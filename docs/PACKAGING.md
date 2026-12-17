@@ -102,27 +102,36 @@ corresponding-source and runtime-terms gaps below remain publication blockers.
 **Public distribution review remains open.** These are explicit publication
 blockers:
 
-- Match the exact Qt/PySide6 wheel-bundled modules and statically linked third-party
-  code to corresponding source or a compliant written offer. Links to upstream
-  source archives and upstream SBOMs do not prove the wheel build configuration
-  and patch set.
-- Provide corresponding source or a compliant written offer for the exact
-  AppImage type2 runtime build, including its statically linked LGPL-2.1 libfuse
-  component, and confirm the notice/offer covers all bundled components.
-- Resolve the exact origin and pinned build of the Windows OpenSSL DLLs and
-  verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
-  Visual C++ runtime files. The `8af8b8b` Windows inventory records both OpenSSL
-  DLLs as `toolchain-or-unresolved` from
-  `C:\Program Files\MySQL\MySQL Server 8.4\bin\`. API-set/UCRT files are classified
-  by filename as platform runtime; the 43 toolchain-collected files record their
-  collection `source_path` in the inventory, and their redistribution terms remain
-  to be verified.
-- Correct or replace the upstream Qt/PySide6 CycloneDX SBOMs in the macOS Intel
-  notices archive: the Intel wheel's SBOMs are byte-identical to the Apple Silicon
-  wheel's and self-describe as Darwin arm64 builds.
+- Verify the exact correspondence between the Qt/PySide6 wheel build configuration
+  and patch set and the official 6.12.1 release archives. `SOURCE_OFFER.md` (shipped
+  in every notices archive) lists those archives with SHA-256 hashes, the
+  `pyside-setup v6.12.1` tag, and a written offer; equivalence of the wheel build to
+  those archives is not yet proven, so this gate remains open.
+- Confirm corresponding source for the exact AppImage type2 runtime build
+  (`20251108`, commit `dd6cebe…`), including statically linked LGPL-2.1-only libfuse
+  3.15.0 with its local `mount.c.diff` patch. `SOURCE_OFFER.md` lists the runtime
+  commit, the libfuse/squashfuse archives and hashes, and the written offer; the
+  floating Alpine 3.21 musl/zstd/zlib/mimalloc versions at runtime-build time remain
+  unpinned upstream, so this gate remains open.
+- Verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
+  Visual C++ runtime files (unmodified redistributable files only, per Microsoft's
+  REDIST list). The Windows OpenSSL DLLs are pinned by the build to the OpenSSL
+  3.5.10 copies shipped with the pinned PBS CPython 3.12.16 (`DLLs\` prepended to
+  PyInstaller's PATH, `MySQL Server` PATH entries excluded, build fails if absent;
+  Apache-2.0 text shipped as `OpenSSL-Apache-2.0.txt`) — confirm in the next CI
+  inventory that both DLLs classify as `python-runtime-distribution`. API-set/UCRT
+  files are classified by filename as platform runtime; the 43 toolchain-collected
+  files record their collection `source_path` in the inventory, and their
+  redistribution terms remain to be verified.
+- Upstream Qt/PySide6 macOS SBOMs mislabel their generation host: the single
+  universal2 wheel's SBOMs self-describe as Darwin (arm64) even in the Intel notices
+  archive. They are copied verbatim (hash-faithful to the pinned wheel) with the
+  discrepancy annotated on our BOM components; seek an upstream correction or
+  explicitly accept the annotated verbatim copy before publication.
 - Confirm users can replace LGPL libraries and run compatible modified builds on
   each platform, including the documented local-signing procedure for modified
-  macOS bundles.
+  macOS bundles. The per-platform replacement/testing protocol is documented in
+  `SOURCE_OFFER.md`; no modified-library replacement run has been evidenced yet.
 - Complete trusted code signing and notarization: macOS remains ad-hoc signed
   and unnotarized, and Windows packages have no trusted publisher signature.
 
