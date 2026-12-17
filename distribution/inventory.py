@@ -78,6 +78,15 @@ def platform_runtime(filename: str) -> dict | None:
     return None
 
 
+def wheel_file_license(package: str, filename: str, licenses: dict) -> str | None:
+    # Wheel-bundled OpenSSL libraries (e.g. the libssl/libcrypto dylibs inside
+    # the macOS libtorrent wheel) are OpenSSL 3.x code under Apache-2.0, not
+    # covered by the carrying wheel's own license.
+    if filename.casefold().startswith(("libssl", "libcrypto")):
+        return "Apache-2.0"
+    return licenses.get(package)
+
+
 def wrap_platform_runtime(resolution: dict, component: dict, source: Path) -> dict:
     bundled_by = resolution
     if bundled_by.get("kind") == "toolchain-or-unresolved":
@@ -150,8 +159,9 @@ def record(notices: Path) -> None:
                     if source in wheels:
                         package, version = wheels[source]
                         resolution = {"kind": "wheel", "package": package, "version": version}
-                        if wheel_licenses.get(package):
-                            resolution["license"] = wheel_licenses[package]
+                        license_name = wheel_file_license(package, source.name, wheel_licenses)
+                        if license_name:
+                            resolution["license"] = license_name
                     elif source in entrypoints:
                         resolution = {
                             "kind": "application-executable",

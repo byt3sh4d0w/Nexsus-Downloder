@@ -118,7 +118,7 @@ def notices() -> Path:
     for license_file in sorted((ROOT / "distribution/licenses").iterdir()):
         if license_file.name.startswith("AppImage-") and sys.platform != "linux":
             continue
-        if license_file.name.startswith("OpenSSL-") and sys.platform != "win32":
+        if license_file.name.startswith("OpenSSL-") and sys.platform not in ("win32", "darwin"):
             continue
         shutil.copyfile(license_file, output / license_file.name)
     bootloader = metadata.distribution("pyinstaller")
@@ -226,7 +226,8 @@ def windows_build_env(environ) -> dict:
     entries = [str(dlls_dir), str(sys.base_prefix)]
     entries += [entry for entry in environ.get("PATH", "").split(os.pathsep)
                 if entry and "mysql server" not in entry.casefold()]
-    return {**environ, "PATH": os.pathsep.join(entries)}
+    cleaned = {key: value for key, value in environ.items() if key.casefold() != "path"}
+    return {**cleaned, "PATH": os.pathsep.join(entries)}
 
 
 def build() -> None:

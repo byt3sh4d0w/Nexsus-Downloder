@@ -59,7 +59,10 @@ Bundled runtime and packaging components:
   is available from the pinned PyPI release.
 - **typing-extensions**: PSF-2.0. The wheel license text is included.
 - **libtorrent**: BSD-3-Clause; `libtorrent-COPYING.txt` is included in every notices
-  archive. If libtorrent cannot be installed from source on a platform without a wheel,
+  archive. On macOS the libtorrent wheel also bundles OpenSSL `libssl`/`libcrypto`
+  dylibs (OpenSSL 3.x, Apache-2.0; text shipped as `OpenSSL-Apache-2.0.txt`, and the
+  native inventory attributes those files to Apache-2.0 rather than the wheel license).
+  If libtorrent cannot be installed from source on a platform without a wheel,
   the app starts without it and the Torrents tab explains why — no user data is lost.
 - **CPython and transitive native libraries**: The native inventory records every bundled
   binary file with its SHA-256 digest and available origin. Linux CI matches bundled ELF

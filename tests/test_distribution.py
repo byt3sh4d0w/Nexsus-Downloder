@@ -117,6 +117,32 @@ class WindowsBuildEnvTests(unittest.TestCase):
             self.assertFalse(any("mysql" in e.casefold() for e in entries))
             self.assertEqual(env["OTHER"], "x")
 
+    def test_case_variant_path_keys_are_dropped(self):
+        import tempfile
+        from pathlib import Path as _P
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            dlls = _P(tmp) / "DLLs"
+            dlls.mkdir()
+            for name in ("libssl-3-x64.dll", "libcrypto-3-x64.dll"):
+                (dlls / name).touch()
+            environ = {"Path": "/opt/mysql server/bin", "PATH": "/opt/mysql server/bin"}
+            with mock.patch.object(distribution_build.sys, "base_prefix", tmp):
+                env = distribution_build.windows_build_env(environ)
+            self.assertEqual([k for k in env if k.casefold() == "path"], ["PATH"])
+            self.assertNotIn("mysql", env["PATH"].casefold())
+
+
+class WheelFileLicenseTests(unittest.TestCase):
+    def test_wheel_bundled_openssl_files_use_apache_license(self):
+        licenses = {"libtorrent": "BSD-3-Clause"}
+        self.assertEqual(
+            distribution_inventory.wheel_file_license("libtorrent", "libssl.4.dylib", licenses),
+            "Apache-2.0")
+        self.assertEqual(
+            distribution_inventory.wheel_file_license("libtorrent", "libtorrent.abi3.so", licenses),
+            "BSD-3-Clause")
+
 
 class PlatformRuntimeTests(unittest.TestCase):
     def test_windows_api_set_and_ucrt_are_identified(self):
