@@ -530,3 +530,8 @@ The Linux packaging lock ran 327 regressions and nine responsive-layout tests,
 and its AppImage remained within glibc 2.35. These smoke samples do not replace
 the matched measurements above. The packaging follow-up preserves the existing
 download performance data and reproducible graph inputs.
+
+The Windows build at [`335caa4` / run 50228877236](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50228877236)
+removed 43 copies of system runtime DLLs. The installer measured 33,938,910
+bytes (2.19% below the draft) and the portable ZIP measured 46,302,664 bytes
+(2.46% below the draft). Both passed their hosted packaged smoke tests.

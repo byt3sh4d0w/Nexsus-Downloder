@@ -53,10 +53,12 @@ Notices: `AppImage-runtime-LICENSE.txt` and `AppImage-runtime-third-party-LICENS
 | libfuse 3.15.0 (LGPL-2.1-only, statically linked) | <https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz> | `70589cfd5e1cff7ccd6ac91c86c01be340b227285c5e200baa284e401eea2ca0` |
 | libfuse local patch | `patches/libfuse/mount.c.diff` in the type2-runtime tree above | — |
 | squashfuse 0.5.2 (BSD-2-Clause) | <https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz> | `db0238c5981dabbd80ee09ae15387f390091668ca060a7bc38047912491443d3` |
+| mimalloc 2.1.7 (MIT) | <https://github.com/microsoft/mimalloc/tree/v2.1.7> | — (upstream version reference) |
 
 The hash-verified upstream debug build identifies musl 1.2.5 and libfuse 3.15.0.
-The launcher identifies squashfuse 0.5.2, zstd 1.5.6 and zlib 1.3.1. Exact Alpine
-package revisions, patches and the mimalloc version remain unverified. Before
+The launcher identifies squashfuse 0.5.2, zstd 1.5.6 and zlib 1.3.1. Its
+`mi_version` implementation returns 217, the upstream version code for
+mimalloc 2.1.7. Exact Alpine package revisions and patches remain unverified. Before
 distribution, recover the exact materials or rebuild the runtime with pinned
 inputs and verify that the patched libfuse can be relinked and the launcher still
 runs the AppImage.

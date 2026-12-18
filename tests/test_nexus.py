@@ -414,13 +414,25 @@ def clear_rows(win):
 
 
 _WIN = None
+
+
+class _FixtureNetworkMonitor(M.NetworkMonitor):
+    def test_all(self):
+        # The shared GUI starts a scan as soon as the window is constructed.
+        # Tests that exercise scan behavior supply their own results.
+        return []
+
+
 def get_window():
     """One shared MainWindow for all GUI tests (two windows would both auto-start queued DB rows)."""
     global _WIN
     if _WIN is None:
         from gui import main_window as _m
         _m.apply_theme(APP)
-        _WIN = M.MainWindow(); _WIN.show(); pump(0.5)
+        with mock.patch.object(M, "NetworkMonitor", _FixtureNetworkMonitor):
+            _WIN = M.MainWindow()
+        _WIN.show()
+        pump(0.5)
     return _WIN
 
 

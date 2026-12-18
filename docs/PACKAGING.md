@@ -125,7 +125,8 @@ Windows, AppImage and macOS copies. The macOS copy uses local ad-hoc signatures.
   Provide verified corresponding source beside the binary downloads.
 - Match the AppImage launcher to exact static dependency sources and build
   inputs. The hash-verified runtime and debug artifact identify several
-  versions, but Alpine package revisions and mimalloc remain unresolved.
+  versions, including mimalloc 2.1.7. Exact Alpine package revisions and
+  patches remain unresolved.
   Provide patched libfuse source and material sufficient to relink the
   launcher. See [the source ledger](SOURCE_OFFER.md).
 - Confirm the publisher's redistribution rights for the remaining bundled
