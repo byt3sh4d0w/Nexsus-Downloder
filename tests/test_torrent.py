@@ -239,6 +239,25 @@ class TorrentUiTests(unittest.TestCase):
     def select(self):
         self.win.torrent_table.selectRow(self.row())
 
+    def test_torrent_tick_uses_one_status_snapshot_for_table_and_database(self):
+        w = self.win
+        w.add_torrent_source(self.tf, self.dl)
+        downloading = T.TorrentInfo(name="data", total=SIZE, done=SIZE - 1, state="DOWNLOADING")
+        seeding = T.TorrentInfo(name="data", total=SIZE, done=SIZE, state="SEEDING")
+        tm = w.torrent_manager
+        with mock.patch.object(tm, "all_status", side_effect=[
+            [(self.key, downloading)], [(self.key, seeding)],
+        ]), mock.patch.object(tm, "status", return_value=seeding):
+            w._torrent_tick()
+            self.assertEqual(self.status_text(), "DOWNLOADING")
+            self.assertIsNone(w.db.get_torrent(self.key)["completed"])
+
+            w._torrent_tick()
+            row = w.db.get_torrent(self.key)
+            self.assertEqual(self.status_text(), "SEEDING")
+            self.assertEqual((row["status"], row["downloaded"], row["total"]), ("SEEDING", SIZE, SIZE))
+            self.assertTrue(row["completed"])
+
     def test_full_lifecycle_through_ui(self):
         w = self.win
         w.add_torrent_source(self.tf, self.dl)

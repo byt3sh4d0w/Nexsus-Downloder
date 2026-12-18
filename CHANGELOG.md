@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 - Ship identified CPython native dependency notices, record the Python build identifier when present and distinguish CPython wrapper licensing from the licenses of its native dependencies.
 - Exclude runner-collected Windows system UCRT and API-set DLLs from packages targeting Windows 10 and later. Check the origin of any bundled Visual C++ runtime before packaging.
 - Exercise loading a byte-changed QtCore in disposable package copies, locally re-signing the macOS copies. Track exact source correspondence, Microsoft distribution terms and trusted signing in the packaging review.
+- Use one torrent status snapshot for the table and database during each refresh so Seeding and saved completion agree.
 
 ## [10.6.1] — 2026-12-15
 

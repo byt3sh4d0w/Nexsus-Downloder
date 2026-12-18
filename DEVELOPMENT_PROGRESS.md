@@ -5,6 +5,9 @@
 - GUI test windows use a fixture for background adapter scans.
   Adapter and manual-scan tests keep their own fixtures and assertions.
   This removes the dependency on public connectivity probes during GUI test setup.
+- The torrent status refresh shares one backend snapshot between the table and
+  database. A deterministic regression covers the transition to Seeding while
+  the existing loopback lifecycle test still checks saved completion and SHA-256.
 
 - v10.7.0 packaging continues in draft [PR #14](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/14) on `codex/v10.7.0-packaging`. The unpublished release and its existing assets are pinned to `028b6a3`. Build `e3543f7` passed all platform packaging, regression and lint jobs. The Linux packaging lock ran 327 regressions plus nine responsive-layout tests. An earlier Apple Silicon job at `250d0d5` was cancelled by runner capacity and passed on retry. OpenSSL attribution covers PBS CPython and the macOS libtorrent wheel. The [packaging review](docs/PACKAGING.md#optimization-and-distribution-review) tracks system CRT exclusion, QtCore loading and source and redistribution gates. [Verified packaging run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50223429915)
 

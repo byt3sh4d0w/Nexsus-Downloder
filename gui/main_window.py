@@ -1700,9 +1700,10 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: QMessageBox.warning(
                 self, "Torrent restore", "Some torrents could not be restored:\n\n" + "\n".join(failed)))
 
-    def _torrent_refresh_row(self, key):
+    def _torrent_refresh_row(self, key, info=None):
         if not self.torrent_manager: return
-        info = self.torrent_manager.status(key)
+        if info is None:
+            info = self.torrent_manager.status(key)
         r = self.torrent_table.row_of(key)
         if r is not None:
             self._set_torrent_row(r, key, info); return
@@ -1750,7 +1751,7 @@ class MainWindow(QMainWindow):
         n = len(stats)
         self.torrent_page.summary.setText(f"{n} torrent{'s' if n != 1 else ''}  ·  ↓ {self.fmt_bytes(sum(i.download_rate for _, i in stats))}/s  ·  ↑ {self.fmt_bytes(sum(i.upload_rate for _, i in stats))}/s" if n else "")
         for key, info in stats:
-            self._torrent_refresh_row(key)
+            self._torrent_refresh_row(key, info)
             row = self.db.get_torrent(key)
             if row:
                 try:
