@@ -418,9 +418,14 @@ _WIN = None
 
 class _FixtureNetworkMonitor(M.NetworkMonitor):
     def test_all(self):
-        # The shared GUI starts a scan as soon as the window is constructed.
+        # The GUI starts a scan as soon as a window is constructed.
         # Tests that exercise scan behavior supply their own results.
         return []
+
+
+def make_test_window():
+    with mock.patch.object(M, "NetworkMonitor", _FixtureNetworkMonitor):
+        return M.MainWindow()
 
 
 def get_window():
@@ -429,8 +434,7 @@ def get_window():
     if _WIN is None:
         from gui import main_window as _m
         _m.apply_theme(APP)
-        with mock.patch.object(M, "NetworkMonitor", _FixtureNetworkMonitor):
-            _WIN = M.MainWindow()
+        _WIN = make_test_window()
         _WIN.show()
         pump(0.5)
     return _WIN
@@ -584,7 +588,7 @@ class GuiTests(unittest.TestCase):
         missing = os.path.join(self.d, "nested-" + "x" * 75, "gone.torrent")
         self.win.db.add_torrent("f" * 40, missing, self.d, "gone")
         before = len(self.warnings)
-        win2 = M.MainWindow(); pump(0.6)
+        win2 = make_test_window(); pump(0.6)
         try:
             self.assertIsNotNone(win2.torrent_manager)
             self.assertEqual(win2.torrent_table.rowCount(), 1, "magnet must be restored")

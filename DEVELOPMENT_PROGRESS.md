@@ -2,7 +2,7 @@
 
 ## Current development checkpoint
 
-- The shared GUI test window uses a fixture for background adapter scans.
+- GUI test windows use a fixture for background adapter scans.
   Adapter and manual-scan tests keep their own fixtures and assertions.
   This removes the dependency on public connectivity probes during GUI test setup.
 

@@ -351,7 +351,10 @@ class TorrentWindowFlowTests(unittest.TestCase):
         w._restore_torrents(); self.assertTrue(w.torrent_manager.is_paused(self.key), "an explicitly paused torrent stays paused even with auto-resume on")
 
     def test_closing_the_window_flushes_resume_data(self):
-        win2 = M.MainWindow(); pump(0.3); cache = Path(self.tmp) / "cache2"; win2.torrent_manager.cache_dir = cache
+        win2 = TN.make_test_window()
+        pump(0.3)
+        cache = Path(self.tmp) / "cache2"
+        win2.torrent_manager.cache_dir = cache
         try:
             win2.add_torrent_source(self.tf, self.dl, True); self.assertTrue(wait_for(lambda: win2.torrent_manager.status(self.key).state == "PAUSED", 10))
         finally:
