@@ -87,6 +87,14 @@ def wheel_file_license(package: str, filename: str, licenses: dict) -> str | Non
     return licenses.get(package)
 
 
+def python_runtime_license(filename: str) -> str:
+    # OpenSSL libraries inside the CPython distribution are Apache-2.0
+    # (OpenSSL 3.x), unlike the PSF-2.0 CPython runtime files around them.
+    if filename.casefold().startswith(("libssl", "libcrypto")):
+        return "Apache-2.0"
+    return "PSF-2.0"
+
+
 def wrap_platform_runtime(resolution: dict, component: dict, source: Path) -> dict:
     bundled_by = resolution
     if bundled_by.get("kind") == "toolchain-or-unresolved":
@@ -170,7 +178,7 @@ def record(notices: Path) -> None:
                         }
                     elif any(source.is_relative_to(prefix) for prefix in python_homes):
                         resolution = {"kind": "python-runtime-distribution", "python_version": platform.python_version(),
-                                      "license": "PSF-2.0"}
+                                      "license": python_runtime_license(source.name)}
                     else:
                         resolution = dpkg_source(source, notices) or {"kind": "toolchain-or-unresolved"}
                     if platform_component:

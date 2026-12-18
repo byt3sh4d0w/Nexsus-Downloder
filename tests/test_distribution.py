@@ -134,6 +134,12 @@ class WindowsBuildEnvTests(unittest.TestCase):
 
 
 class WheelFileLicenseTests(unittest.TestCase):
+    def test_python_runtime_openssl_files_use_apache_license(self):
+        self.assertEqual(distribution_inventory.python_runtime_license("libssl-3-x64.dll"), "Apache-2.0")
+        self.assertEqual(distribution_inventory.python_runtime_license("libcrypto-3-x64.dll"), "Apache-2.0")
+        self.assertEqual(distribution_inventory.python_runtime_license("_ssl.pyd"), "PSF-2.0")
+        self.assertEqual(distribution_inventory.python_runtime_license("python312.dll"), "PSF-2.0")
+
     def test_wheel_bundled_openssl_files_use_apache_license(self):
         licenses = {"libtorrent": "BSD-3-Clause"}
         self.assertEqual(

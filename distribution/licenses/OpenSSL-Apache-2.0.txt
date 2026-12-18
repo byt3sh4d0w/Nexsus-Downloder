@@ -1,3 +1,9 @@
+OpenSSL library - used in the Windows packages from the OpenSSL 3.5.10
+build shipped with the pinned PBS CPython 3.12.16, and in the macOS
+packages from the OpenSSL 3.x dylibs bundled in the libtorrent wheel.
+Copyright (c) The OpenSSL Project and/or its contributors.
+https://www.openssl.org/ - the library is licensed under the
+Apache License 2.0; the full license text follows.
 
                                  Apache License
                            Version 2.0, January 2004
