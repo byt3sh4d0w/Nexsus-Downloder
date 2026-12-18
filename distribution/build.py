@@ -77,15 +77,14 @@ def spdx_license(dependency) -> str | None:
 
 def upstream_sbom_properties(name: str) -> list[dict] | None:
     # Upstream ships one macosx universal2 wheel whose bundled SBOMs describe
-    # their arm64 generation host. Keep those files verbatim and annotate the
+    # an arm64 target. Keep those files verbatim and annotate the
     # discrepancy on our own BOM components instead of rewriting upstream data.
     if sys.platform != "darwin" or name not in ("PySide6-Essentials", "shiboken6"):
         return None
     return [
         {"name": "nexus:upstream-sbom-build-label",
          "value": "Darwin (arm64) - upstream metadata.component.description in the "
-                  "single macosx universal2 wheel's verbatim SBOM; describes "
-                  "upstream's SBOM generation host, not this package"},
+                  "single macosx universal2 wheel's verbatim SBOM"},
         {"name": "nexus:target", "value": f"Darwin ({platform.machine()})"},
     ]
 
@@ -117,8 +116,6 @@ def notices() -> Path:
     shutil.copyfile(ROOT / "docs/SOURCE_OFFER.md", output / "SOURCE_OFFER.md")
     for license_file in sorted((ROOT / "distribution/licenses").iterdir()):
         if license_file.name.startswith("AppImage-") and sys.platform != "linux":
-            continue
-        if license_file.name.startswith("OpenSSL-") and sys.platform not in ("win32", "darwin"):
             continue
         shutil.copyfile(license_file, output / license_file.name)
     bootloader = metadata.distribution("pyinstaller")
@@ -230,6 +227,16 @@ def windows_build_env(environ) -> dict:
     return {**cleaned, "PATH": os.pathsep.join(entries)}
 
 
+def remove_windows_system_crt(bundle: Path) -> None:
+    # Windows 10 and later provide these DLLs. PyInstaller's PATH fallback
+    # can otherwise collect app-local copies from unrelated applications.
+    for path in bundle.rglob("*"):
+        name = path.name.casefold()
+        if name.endswith(".dll") and (name == "ucrtbase.dll" or name.startswith(("api-ms-win-", "ext-ms-win-"))):
+            if path.is_file():
+                path.unlink()
+
+
 def build() -> None:
     if sys.version_info[:2] != (3, 12):
         raise SystemExit("Packaging requires the pinned Python 3.12 build environment.")
@@ -255,6 +262,8 @@ def build() -> None:
     command.append(str(ROOT / "distribution/launcher.py"))
     env = windows_build_env(os.environ) if sys.platform == "win32" else None
     subprocess.run(command, cwd=ROOT, check=True, env=env)
+    if sys.platform == "win32":
+        remove_windows_system_crt(DIST / NAME)
     if sys.platform == "linux":
         strip_linux_symbols()
     if sys.platform == "darwin":

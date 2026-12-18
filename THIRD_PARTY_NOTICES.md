@@ -48,9 +48,8 @@ Bundled runtime and packaging components:
   the packaged notices. Note: upstream PySide6-Essentials/shiboken6 6.12.1 publish a
   single `macosx_14_0_universal2` wheel for both Mac architectures. Its bundled
   CycloneDX SBOMs (copied verbatim into these notices) self-describe as "Darwin (arm64)"
-  builds in `metadata.component.description`; that label describes upstream's SBOM
-  generation host, not this package's architecture — the wheel's Mach-O binaries are
-  fat (x86_64 + arm64). Our `bom.cdx.json` records this discrepancy on the
+  builds in `metadata.component.description`. The wheel's Mach-O binaries are
+  universal (x86_64 + arm64). Our `bom.cdx.json` records the package target on the
   PySide6-Essentials/shiboken6 components (`nexus:upstream-sbom-build-label`,
   `nexus:target`).
 - **httpx / httpcore / idna / psutil**: BSD-3-Clause. The wheel license texts are included.
@@ -60,8 +59,9 @@ Bundled runtime and packaging components:
 - **typing-extensions**: PSF-2.0. The wheel license text is included.
 - **libtorrent**: BSD-3-Clause; `libtorrent-COPYING.txt` is included in every notices
   archive. On macOS the libtorrent wheel also bundles OpenSSL `libssl`/`libcrypto`
-  dylibs (OpenSSL 3.x, Apache-2.0; text shipped as `OpenSSL-Apache-2.0.txt`, and the
-  native inventory attributes those files to Apache-2.0 rather than the wheel license).
+  dylibs, OpenSSL 3.6.3 for Intel and 4.1.0 for Apple Silicon. The license text is
+  shipped as `OpenSSL-Apache-2.0.txt` and the inventory attributes the files to
+  Apache-2.0.
   If libtorrent cannot be installed from source on a platform without a wheel,
   the app starts without it and the Torrents tab explains why — no user data is lost.
 - **CPython and transitive native libraries**: The native inventory records every bundled
@@ -70,14 +70,13 @@ Bundled runtime and packaging components:
   macOS matches files to the pinned wheels and CPython runtime. Windows matches files
   to the pinned wheels, CPython runtime and PyInstaller bootloader, and classifies
   Microsoft runtime DLLs by filename; their collection source is recorded per file.
-  Windows packages also contain Microsoft
-  Universal CRT/API-set and Visual C++ runtime DLLs under Microsoft's redistribution terms;
-  those Microsoft files are recorded as platform runtime components rather than as
-  PSF-2.0 or LGPL code. Any native file that cannot be matched to a pinned wheel, CPython
-  runtime, Debian package or platform component remains marked `toolchain-or-unresolved`
-  with its source path for review. Some native libraries embedded in wheels or platform
-  runtimes still need corresponding-source and license verification; see the publication
-  gates in `docs/PACKAGING.md`.
+  Windows 10 and later supply the system UCRT. The build removes app-local
+  copies of the UCRT and API-set DLLs. Bundled Visual C++ runtime files are
+  recorded as Microsoft platform components. Confirm publisher redistribution
+  rights separately. The PBS CPython dependency notices are included as
+  `PBS-*.txt`, sourced from the [upstream 20261211 build](https://github.com/astral-sh/python-build-standalone/tree/20261211).
+  The exact build identifier is recorded when present. The remaining origin,
+  corresponding-source and license review is tracked in `docs/PACKAGING.md`.
 - **Windows OpenSSL DLLs**: Windows packages include `libcrypto-3-x64.dll` and
   `libssl-3-x64.dll` needed by CPython's `_ssl` module. The build pins collection to
   the OpenSSL 3.5.10 DLLs shipped in `DLLs\` with the hash-pinned PBS CPython 3.12.16

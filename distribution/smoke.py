@@ -1,8 +1,10 @@
 """Exercise the frozen GUI and bundled libraries with disposable data."""
+import ctypes
 import hashlib
 import json
 import os
 import ssl
+import sys
 import tempfile
 import time
 import traceback
@@ -32,6 +34,34 @@ class SilentHandler(SimpleHTTPRequestHandler):
 def cpu_seconds(process: psutil.Process) -> float:
     usage = process.cpu_times()
     return usage.user + usage.system
+
+
+def verify_qt_replacement(path: str, expected_digest: str) -> None:
+    library = Path(path).resolve(strict=True)
+    with library.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected_digest:
+            raise RuntimeError("QtCore replacement hash does not match")
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]
+        kernel.GetModuleHandleW.restype = ctypes.c_void_p
+        kernel.GetModuleFileNameW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        kernel.GetModuleFileNameW.restype = ctypes.c_uint32
+        handle = kernel.GetModuleHandleW(library.name)
+        buffer = ctypes.create_unicode_buffer(32768)
+        length = kernel.GetModuleFileNameW(handle, buffer, len(buffer)) if handle else 0
+        loaded = [buffer.value] if 0 < length < len(buffer) else []
+    elif sys.platform == "darwin":
+        images = ctypes.CDLL(None)
+        images._dyld_image_count.restype = ctypes.c_uint32
+        images._dyld_get_image_name.argtypes = [ctypes.c_uint32]
+        images._dyld_get_image_name.restype = ctypes.c_char_p
+        loaded = [os.fsdecode(name) for idx in range(images._dyld_image_count())
+                  if (name := images._dyld_get_image_name(idx))]
+    else:
+        loaded = [entry.path for entry in psutil.Process().memory_maps()]
+    if library not in {Path(name).resolve() for name in loaded if Path(name).is_absolute()}:
+        raise RuntimeError(f"The loader did not map the replacement QtCore: {library}")
 
 
 def verify_transfer(profile: Path) -> None:
@@ -214,6 +244,10 @@ def run_smoke(report: str, started: float) -> None:
                     if fixture:
                         verify_https(profile, Path(fixture))
                         result["https_loopback"] = "passed"
+                    replacement = os.environ.get("NEXUS_SMOKE_QT_REPLACEMENT")
+                    if replacement:
+                        verify_qt_replacement(replacement, os.environ["NEXUS_SMOKE_QT_REPLACEMENT_SHA256"])
+                        result["qt_replacement"] = "passed"
                 except Exception:
                     result = {"status": "failed", "traceback": traceback.format_exc()}
                 report_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

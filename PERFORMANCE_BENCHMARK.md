@@ -465,39 +465,40 @@ load varies.
 The candidate Linux AppImage passed glibc 2.35 compatibility inspection. Logs for the run
 record 303 tests plus 9 responsive-layout tests passing against the hash-locked packaging
 environment. Notice generation and native provenance improved in the follow-up packaging
-commit, and the final `8af8b8b` rebuild added fail-closed license validation and inventory
-source-path preservation; its sizes are recorded separately below.
+commit, and the final `43db1d1` rebuild pinned Windows OpenSSL and shipped the source
+offer; its sizes are recorded separately below.
 
-#### v10.7.0 final candidate packages (`8af8b8b`)
+#### v10.7.0 measured candidate packages (`43db1d1`)
 
-The packaged GitHub Actions run [50019977149](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50019977149)
-built the final candidate packages from `8af8b8b`, a rebuild of the `60934dd` candidate with
-fail-closed SPDX validation, notices license assertions and inventory source-path preservation.
-All four platform jobs passed, all six packages across the four per-platform SHA-256
-manifests verified, and every packaged
+The packaged GitHub Actions run [50065328338](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50065328338)
+built the measured candidate packages from `43db1d1`, a rebuild of the `8af8b8b` candidate with
+Windows OpenSSL pinned to the PBS CPython DLLs, a shipped source offer, and annotated macOS
+SBOM labels. All four platform jobs passed, all six packages across the four per-platform
+SHA-256 manifests verified, and every packaged
 smoke report passed `https_loopback` and `torrent_loopback` checks. Changes below are computed
 against the same draft release assets pinned to `028b6a3`; the intermediate `0b212a8` sizes are
-retained above.
+retained above. Every platform inventory now has zero top-level unresolved native
+files (43 Windows platform-runtime files retain toolchain collection `source_path`
+under `bundled_by`).
 
 | Package | Draft bytes | Final candidate bytes | Change |
 | --- | ---: | ---: | ---: |
-| Windows x64 Setup | 34,699,413 | 34,710,748 | +0.03% |
-| Windows x64 Portable ZIP | 47,471,450 | 47,485,257 | +0.03% |
-| Linux x86_64 AppImage | 71,268,856 | 67,418,616 | -5.40% |
-| Arch x86_64 package | 73,734,881 | 72,322,815 | -1.92% |
-| macOS x86_64 DMG | 48,936,023 | 50,181,401 | +2.54% |
-| macOS arm64 DMG | 46,606,468 | 47,645,303 | +2.23% |
+| Windows x64 Setup | 34,699,413 | 34,490,036 | -0.60% |
+| Windows x64 Portable ZIP | 47,471,450 | 47,289,902 | -0.38% |
+| Linux x86_64 AppImage | 71,268,856 | 67,422,712 | -5.40% |
+| Arch x86_64 package | 73,734,881 | 72,329,223 | -1.91% |
+| macOS x86_64 DMG | 48,936,023 | 49,988,794 | +2.15% |
+| macOS arm64 DMG | 46,606,468 | 47,650,189 | +2.24% |
 
 ![Linux AppImage size before and after optimization](docs/assets/packaging-size.svg)
 
-Relative to the intermediate `0b212a8` candidate, the final run grew by 12,810 bytes
-(Windows Portable), 12,288 bytes (AppImage), 22,530 bytes (Arch package), 1,163,038 bytes
-(macOS x86_64) and 1,036,753 bytes (macOS arm64), while Windows Setup shrank by 1,805 bytes.
-The changes track the expanded notices/SBOM/license payload and runner disk-image
-variation; Linux remains smaller than the draft while both macOS DMGs are about 2% larger.
-Relative to the superseded `60934dd` candidate the rebuild changed sizes by at most
-199,818 bytes (macOS x86_64) and 54,485 bytes (macOS arm64); every Windows and Linux
-package moved by under 5,500 bytes.
+Relative to the intermediate `0b212a8` candidate, the final run shrank Windows Setup by
+222,517 bytes and Portable by 182,545 bytes, grew AppImage by 16,384 bytes, Arch by
+28,938 bytes, macOS x86_64 by 970,431 bytes and macOS arm64 by 1,041,639 bytes.
+Relative to the superseded `8af8b8b` candidate, Windows Setup and Portable shrank by
+220,712 and 195,355 bytes (pinned PBS OpenSSL DLLs replacing the previously collected
+MySQL copies) and macOS x86_64 by 192,607 bytes; the other packages moved by under
+6,500 bytes. Linux remains smaller than the draft while both macOS DMGs are about 2% larger.
 
 The CI packaged smoke runs are single point samples. Startup is Python entry to visible
 window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
@@ -507,17 +508,25 @@ load varies.
 
 | Packaged smoke | Draft startup / RSS / idle CPU | Final startup / RSS / idle CPU | Final HTTP fixture |
 | --- | --- | --- | ---: |
-| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.705 s / 120.44 MiB / 1.05% | 0.578 s |
-| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.409 s / 116.52 MiB / 1.04% | 0.508 s |
-| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 1.076 s / 116.34 MiB / 4.76% | 0.559 s |
-| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 5.063 s / 145.39 MiB / 4.69% | 0.548 s |
-| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 2.418 s / 166.58 MiB / 13.51% | 0.549 s |
-| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 3.398 s / 135.34 MiB / 15.75% | 0.563 s |
+| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.687 s / 120.50 MiB / 0.95% | 0.579 s |
+| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.317 s / 116.52 MiB / 2.06% | 0.507 s |
+| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 0.847 s / 116.50 MiB / 6.16% | 0.533 s |
+| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 7.252 s / 146.50 MiB / 6.32% | 0.532 s |
+| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 2.867 s / 165.08 MiB / 12.89% | 0.563 s |
+| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 6.083 s / 128.34 MiB / 38.08% | 0.621 s |
 
 The final Linux AppImage passed glibc 2.35 compatibility inspection. The packaging lock ran
-319 tests plus 9 responsive-layout tests, and the required hosted matrix passed all 319
+324 tests plus 9 responsive-layout tests, and the required hosted matrix passed all 324
 tests plus 9 responsive-layout tests on Linux, Windows and macOS for Python 3.12 and 3.13.
-The Windows native inventory still records the two OpenSSL DLLs collected from the runner's
-MySQL 8.4 directory as `toolchain-or-unresolved`; publication remains blocked pending the
+The Windows native inventory records both OpenSSL DLLs from the pinned PBS CPython
+build (builds before the pinning collected them from the runner's MySQL 8.4
+directory as `toolchain-or-unresolved`); publication remains blocked pending the
 corresponding-source, runtime-terms and signing gates in
 [docs/PACKAGING.md](docs/PACKAGING.md).
+
+Build [`e3543f7` / run 50223429915](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50223429915)
+passed all four platform packaging jobs after the license attribution changes.
+The Linux packaging lock ran 327 regressions and nine responsive-layout tests,
+and its AppImage remained within glibc 2.35. These smoke samples do not replace
+the matched measurements above. The packaging follow-up preserves the existing
+download performance data and reproducible graph inputs.

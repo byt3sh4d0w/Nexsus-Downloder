@@ -134,6 +134,15 @@ class WindowsBuildEnvTests(unittest.TestCase):
 
 
 class WheelFileLicenseTests(unittest.TestCase):
+    def test_separate_python_native_libraries_use_upstream_licenses(self):
+        for filename, license_id in (
+            ("libffi-8.dll", "MIT"),
+            ("sqlite3.dll", "LicenseRef-SQLite-Public-Domain"),
+            ("libncursesw.so.6", "X11"),
+        ):
+            with self.subTest(filename=filename):
+                self.assertEqual(distribution_inventory.python_runtime_license(filename), license_id)
+
     def test_python_runtime_openssl_files_use_apache_license(self):
         self.assertEqual(distribution_inventory.python_runtime_license("libssl-3-x64.dll"), "Apache-2.0")
         self.assertEqual(distribution_inventory.python_runtime_license("libcrypto-3-x64.dll"), "Apache-2.0")
@@ -151,6 +160,23 @@ class WheelFileLicenseTests(unittest.TestCase):
 
 
 class PlatformRuntimeTests(unittest.TestCase):
+    def test_frozen_windows_bundle_uses_system_crt_and_keeps_vc_runtime(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            nested = root / "_internal" / "PySide6"
+            nested.mkdir(parents=True)
+            system_files = [root / "UCRTBASE.DLL", nested / "api-ms-win-crt-heap-l1-1-0.dll",
+                            nested / "ext-ms-win-example.dll"]
+            app_files = [nested / "VCRUNTIME140.dll", nested / "Qt6Core.dll",
+                         root / "libssl-3-x64.dll", root / "api-ms-win-license.txt"]
+            for path in system_files + app_files:
+                path.touch()
+            distribution_build.remove_windows_system_crt(root)
+            self.assertTrue(all(not path.exists() for path in system_files))
+            self.assertTrue(all(path.is_file() for path in app_files))
+
     def test_windows_api_set_and_ucrt_are_identified(self):
         for name in ("api-ms-win-crt-runtime-l1-1-0.dll", "ucrtbase.dll", "VCRUNTIME140.dll"):
             component = distribution_inventory.platform_runtime(name)

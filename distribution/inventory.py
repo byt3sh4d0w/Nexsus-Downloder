@@ -61,26 +61,26 @@ def platform_runtime(filename: str) -> dict | None:
         return {
             "component": "Windows API set / Universal CRT",
             "license": "Microsoft Software License Terms (Windows SDK / UCRT redistribution)",
-            "note": "Windows API set stub redistributed for the Windows runtime; not open source.",
+            "note": "Windows API set stub. Verify file provenance and redistribution rights separately.",
         }
     if name == "ucrtbase.dll":
         return {
             "component": "Microsoft Universal C Runtime",
             "license": "Microsoft Software License Terms (Windows SDK / UCRT redistribution)",
-            "note": "Microsoft UCRT runtime; not open source.",
+            "note": "Microsoft UCRT runtime. Verify file provenance and redistribution rights separately.",
         }
     if name.startswith(("vcruntime", "msvcp", "concrt", "msvcr")):
         return {
             "component": "Microsoft Visual C++ Redistributable Runtime",
             "license": "Microsoft Software License Terms (Visual C++ Redistributable)",
-            "note": "Microsoft C/C++ runtime; redistributed under Microsoft's Visual C++ Redistributable terms.",
+            "note": "Microsoft C/C++ runtime. Identification does not establish redistribution rights.",
         }
     return None
 
 
 def wheel_file_license(package: str, filename: str, licenses: dict) -> str | None:
     # Wheel-bundled OpenSSL libraries (e.g. the libssl/libcrypto dylibs inside
-    # the macOS libtorrent wheel) are OpenSSL 3.x code under Apache-2.0, not
+    # the macOS libtorrent wheel) are OpenSSL code under Apache-2.0, not
     # covered by the carrying wheel's own license.
     if filename.casefold().startswith(("libssl", "libcrypto")):
         return "Apache-2.0"
@@ -90,8 +90,15 @@ def wheel_file_license(package: str, filename: str, licenses: dict) -> str | Non
 def python_runtime_license(filename: str) -> str:
     # OpenSSL libraries inside the CPython distribution are Apache-2.0
     # (OpenSSL 3.x), unlike the PSF-2.0 CPython runtime files around them.
-    if filename.casefold().startswith(("libssl", "libcrypto")):
+    name = filename.casefold()
+    if name.startswith(("libssl", "libcrypto")):
         return "Apache-2.0"
+    if name == "libffi-8.dll":
+        return "MIT"
+    if name == "sqlite3.dll":
+        return "LicenseRef-SQLite-Public-Domain"
+    if name.startswith("libncursesw.so."):
+        return "X11"
     return "PSF-2.0"
 
 
@@ -147,6 +154,8 @@ def record(notices: Path) -> None:
     records = []
     origins = {}
     python_homes = {Path(sys.base_prefix).resolve(), Path(sys.prefix).resolve()}
+    python_build_file = Path(sys.base_prefix) / "BUILD"
+    python_build = python_build_file.read_text(encoding="ascii").strip() if python_build_file.is_file() else None
     for parent, directories, names in os.walk(bundle, followlinks=False):
         for name in sorted([*directories, *names]):
             path = Path(parent) / name
@@ -179,9 +188,15 @@ def record(notices: Path) -> None:
                     elif any(source.is_relative_to(prefix) for prefix in python_homes):
                         resolution = {"kind": "python-runtime-distribution", "python_version": platform.python_version(),
                                       "license": python_runtime_license(source.name)}
+                        if python_build:
+                            resolution["python_build"] = python_build
+                        if resolution["license"] == "PSF-2.0":
+                            resolution["license_scope"] = "CPython code; embedded dependencies have separate notices."
                     else:
                         resolution = dpkg_source(source, notices) or {"kind": "toolchain-or-unresolved"}
                     if platform_component:
+                        if resolution["kind"] == "toolchain-or-unresolved":
+                            raise RuntimeError(f"Microsoft runtime collected from an unverified location: {source}")
                         resolution = wrap_platform_runtime(resolution, platform_component, source)
                     if resolution["kind"] == "toolchain-or-unresolved":
                         resolution["source_path"] = str(source)

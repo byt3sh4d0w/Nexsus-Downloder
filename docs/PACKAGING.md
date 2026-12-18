@@ -71,69 +71,85 @@ run [49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49
 Its historical sizes and smoke samples remain in the
 [intermediate measurements](../PERFORMANCE_BENCHMARK.md#v1070-ci-candidate-packages-0b212a8).
 
-The final candidate `8af8b8b` passed all four platform packaging jobs in run
-[50019977149](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50019977149).
-The Windows Setup and Portable ZIP were 34,710,748 and 47,485,257 bytes; the
-Linux AppImage and Arch package were 67,418,616 and 72,322,815 bytes; and the
-macOS x86_64 and arm64 DMGs were 50,181,401 and 47,645,303 bytes. Every package
+The measured candidate `43db1d1` passed all four platform packaging jobs in run
+[50065328338](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50065328338).
+The Windows Setup and Portable ZIP were 34,490,036 and 47,289,902 bytes; the
+Linux AppImage and Arch package were 67,422,712 and 72,329,223 bytes; and the
+macOS x86_64 and arm64 DMGs were 49,988,794 and 47,650,189 bytes. Every package
 SHA-256 manifest and packaged smoke report passed, including HTTPS loopback
 trust and rejection plus torrent loopback verification. The Linux ELF
 compatibility report recorded glibc 2.35. Smoke timing, CPU and RSS samples are
-in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-final-candidate-packages-8af8b8b).
+in the [packaging measurements](../PERFORMANCE_BENCHMARK.md#v1070-measured-candidate-packages-43db1d1).
 The notices archives each carry 11 Python components with SPDX license
-expressions, the application dependency graph and three upstream Qt/PySide6
-CycloneDX SBOMs; Linux archives additionally carry the Debian common license
-texts and AppImage runtime notices, while macOS and Windows archives omit the
-Linux-only AppImage files. Linux (234 native records: 88 Debian packages, 50
-Python runtime files, 77 wheel files, 18 symlinks and 1 application executable)
-and both macOS (149 records each: 39 wheel files, 50 Python runtime files, 59
-symlinks and 1 application executable) inventories had no unresolved native
-files. The Windows inventory has 110 records: 35 wheel files, 19 Python runtime
-files, 53 Microsoft platform-runtime files, 1 application executable and 2
-`toolchain-or-unresolved` OpenSSL DLLs. Of the 53 platform-runtime files, the 43
-collected from the runner toolchain record their collection `source_path` under
-`bundled_by`. PyInstaller's Windows PATH fallback
-resolved `_ssl.pyd`'s imports to
-`C:\Program Files\MySQL\MySQL Server 8.4\bin\libcrypto-3-x64.dll` and
-`C:\Program Files\MySQL\MySQL Server 8.4\bin\libssl-3-x64.dll`, which the
-inventory records with their `source_path`. Those entries and the
-corresponding-source and runtime-terms gaps below remain publication blockers.
+expressions, the application dependency graph, `SOURCE_OFFER.md`, and three
+upstream Qt/PySide6 CycloneDX SBOMs; Linux archives additionally carry the Debian
+common license texts and AppImage runtime notices (including the mimalloc text);
+Windows and macOS archives carry the OpenSSL Apache-2.0 text (Windows: PBS CPython
+DLLs; macOS: libtorrent-wheel dylibs, attributed to Apache-2.0 in the inventory
+rather than the wheel license), and the other platforms omit those files. Linux (234 native records: 88 Debian packages, 50 Python runtime
+files, 77 wheel files, 18 symlinks and 1 application executable), both macOS
+(149 records each: 39 wheel files, 50 Python runtime files, 59 symlinks and 1
+application executable) and Windows (110 records: 35 wheel files, 21 Python
+runtime files, 53 Microsoft platform-runtime files and 1 application executable)
+inventories have no unresolved native files. Windows OpenSSL DLLs are collected
+from the pinned PBS CPython `DLLs\` directory and classify as
+`python-runtime-distribution`; of the 53 platform-runtime files, the 43 collected
+from the runner toolchain record their collection `source_path` under
+`bundled_by`. The macOS BOM annotates the upstream SBOM architecture label
+(`nexus:upstream-sbom-build-label`, `nexus:target`). The corresponding-source and
+Microsoft runtime-terms gaps below remain publication blockers.
 
-**Public distribution review remains open.** These are explicit publication
-blockers:
+The next verified build, [`e3543f7` / run 50223429915](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50223429915),
+passed all four platform jobs. It attributes both PBS OpenSSL DLLs and the
+macOS libtorrent-wheel OpenSSL dylibs to Apache-2.0 and carries the license
+text and attribution. The packaging lock ran 327 regression tests and nine
+responsive-layout tests. The macOS Intel package was verified as x86_64 by
+the runner, executable slice check and packaged smoke. Its upstream SBOMs
+are byte-identical to those on Apple Silicon, from the same universal2
+wheel. Keep the upstream Darwin (arm64) description and read the Nexus
+`nexus:target` field for the package architecture.
 
-- Verify the exact correspondence between the Qt/PySide6 wheel build configuration
-  and patch set and the official 6.12.1 release archives. `SOURCE_OFFER.md` (shipped
-  in every notices archive) lists those archives with SHA-256 hashes, the
-  `pyside-setup v6.12.1` tag, and a written offer; equivalence of the wheel build to
-  those archives is not yet proven, so this gate remains open.
-- Confirm corresponding source for the exact AppImage type2 runtime build
-  (`20251108`, commit `dd6cebe…`), including statically linked LGPL-2.1-only libfuse
-  3.15.0 with its local `mount.c.diff` patch. `SOURCE_OFFER.md` lists the runtime
-  commit, the libfuse/squashfuse archives and hashes, and the written offer; the
-  floating Alpine 3.21 musl/zstd/zlib/mimalloc versions at runtime-build time remain
-  unpinned upstream, so this gate remains open.
-- Verify Microsoft runtime redistribution terms for the bundled UCRT/API-set and
-  Visual C++ runtime files (unmodified redistributable files only, per Microsoft's
-  REDIST list). The Windows OpenSSL DLLs are pinned by the build to the OpenSSL
-  3.5.10 copies shipped with the pinned PBS CPython 3.12.16 (`DLLs\` prepended to
-  PyInstaller's PATH, `MySQL Server` PATH entries excluded, build fails if absent;
-  Apache-2.0 text shipped as `OpenSSL-Apache-2.0.txt`) — confirm in the next CI
-  inventory that both DLLs classify as `python-runtime-distribution`. API-set/UCRT
-  files are classified by filename as platform runtime; the 43 toolchain-collected
-  files record their collection `source_path` in the inventory, and their
-  redistribution terms remain to be verified.
-- Upstream Qt/PySide6 macOS SBOMs mislabel their generation host: the single
-  universal2 wheel's SBOMs self-describe as Darwin (arm64) even in the Intel notices
-  archive. They are copied verbatim (hash-faithful to the pinned wheel) with the
-  discrepancy annotated on our BOM components; seek an upstream correction or
-  explicitly accept the annotated verbatim copy before publication.
-- Confirm users can replace LGPL libraries and run compatible modified builds on
-  each platform, including the documented local-signing procedure for modified
-  macOS bundles. The per-platform replacement/testing protocol is documented in
-  `SOURCE_OFFER.md`; no modified-library replacement run has been evidenced yet.
-- Complete trusted code signing and notarization: macOS remains ad-hoc signed
-  and unnotarized, and Windows packages have no trusted publisher signature.
+The build now excludes the system UCRT and API-set DLLs on Windows 10 and
+later. The 43 copies retained in earlier inventories came from the runner's
+Temurin JDK, so their basenames did not establish Microsoft redistributable
+provenance. Windows packaging exercises both the installed and portable
+payloads and rejects any remaining Microsoft DLL collected from an unresolved
+location. The Qt replacement smoke loads a byte-changed QtCore from disposable
+Windows, AppImage and macOS copies. The macOS copy uses local ad-hoc signatures.
+[Microsoft UCRT deployment](https://learn.microsoft.com/cpp/windows/universal-crt-deployment)
+
+**Public distribution review remains open.**
+
+- Match the exact Qt/PySide6 wheel build configuration and patches to the
+  source archive or use a controlled compatible build with recorded inputs.
+  Provide verified corresponding source beside the binary downloads.
+- Match the AppImage launcher to exact static dependency sources and build
+  inputs. The hash-verified runtime and debug artifact identify several
+  versions, but Alpine package revisions and mimalloc remain unresolved.
+  Provide patched libfuse source and material sufficient to relink the
+  launcher. See [the source ledger](SOURCE_OFFER.md).
+- Confirm the publisher's redistribution rights for the remaining bundled
+  Visual C++ runtime DLLs from the pinned wheels and CPython. An inventory
+  match establishes their origin. Check that the file bytes and the
+  publisher's terms permit their redistribution.
+  [Visual Studio redistribution terms](https://learn.microsoft.com/visualstudio/releases/2022/redistribution)
+- Verify a compatible, modified source-built Qt library on the release
+  platforms. The byte-change smoke checks loader and signing behavior.
+- Complete the CPython embedded dependency audit. The build records the PBS
+  build identifier when present and ships the identified upstream third-party
+  texts, including OpenSSL on Linux. The inventory treats PSF-2.0 as the
+  wrapper license where extensions also embed third-party code. CPython
+  3.12.16 ships Expat 2.9.0 on Windows. Review the 3.12 backport status for
+  newer fixes before distribution.
+  [CPython Expat backport tracking](https://github.com/python/cpython/issues/162493)
+- Update the macOS libtorrent wheels or rebuild them with patched OpenSSL.
+  The pinned Intel wheel contains OpenSSL 3.6.3 and Apple Silicon contains
+  4.1.0. Both versions predate fixes covered by upstream advisories.
+  Applicability to libtorrent's actual call paths remains unverified.
+  [OpenSSL 3.6 advisories](https://www.openssl-library.org/news/vulnerabilities-3.6/) · [OpenSSL 4.1 advisories](https://www.openssl-library.org/news/vulnerabilities-4.1/)
+- macOS binaries are ad-hoc signed and unnotarized. Windows packages are
+  unsigned. Trusted publisher verification requires publisher-controlled
+  signing credentials and validation of the signed artifacts.
 
 Upstream references for [Qt licensing](https://doc.qt.io/qt-6.12/licensing.html),
 [LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations),

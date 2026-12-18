@@ -24,9 +24,9 @@ Upstream references:
 ## Replacing Qt libraries
 
 Use an unpacked portable directory, an extracted AppImage, or a copied macOS app bundle.
-Replace the relevant Qt shared libraries and plugins together with compatible builds of the
-same major/minor version. Keep the original filenames and dynamic link dependencies so the
-application continues to load the replacement libraries.
+Replace the relevant Qt shared libraries and plugins with builds compatible with
+the pinned Qt 6.12.1 ABI and package architecture. Keep the original filenames and
+dynamic link dependencies so the application continues to load the replacements.
 
 - **Windows portable/installed:** replace files in `_internal/PySide6` (and matching
   `_internal/PySide6/plugins` files). The installer also copies the portable tree.
@@ -38,13 +38,13 @@ application continues to load the replacement libraries.
   tree, so it does not prove a modified extracted tree works. The Arch package installs
   the same replaceable tree under `/usr/lib/nexus-downloader`.
 - **macOS:** copy the app bundle, replace matching files under `Contents/Frameworks`, then
-  sign the modified bundle with a valid local signature under the applicable macOS policy
-  (for example `codesign --force --deep --sign - "Nexus Downloader.app"` for local testing,
-  or a trusted identity for distribution).
+  re-sign each changed nested framework or library, then sign the enclosing copy with
+  `codesign --force --sign - "Nexus Downloader.app"` for local testing. Check the result
+  with `codesign --verify --deep --strict "Nexus Downloader.app"`.
 
 The application source and packaging scripts are available in the Nexus Downloader
-repository, so users can also rebuild against a modified Qt. Corresponding-source
-archives and the written source offer are documented in `SOURCE_OFFER.md` (included in
+repository, so users can also rebuild against a modified Qt. Source references
+and verification status are documented in `SOURCE_OFFER.md` (included in
 the notices archive). The exact build configuration and patch set of the upstream
 Qt/PySide6 wheels still requires corresponding-source verification before public binary
 distribution; see `docs/PACKAGING.md`.

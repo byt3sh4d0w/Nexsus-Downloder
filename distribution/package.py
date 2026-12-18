@@ -56,9 +56,36 @@ def smoke(executable: Path, label: str, *, env=None) -> None:
         test_env = {**(os.environ if env is None else env), "NEXUS_SMOKE_TLS_DIR": folder}
         run(str(executable), "--packaging-smoke", str(report), timeout=150, env=test_env)
     result = json.loads(report.read_text(encoding="utf-8"))
-    if result.get("status") != "passed" or result.get("version") != VERSION or result.get("https_loopback") != "passed":
+    if (result.get("status") != "passed" or result.get("version") != VERSION or result.get("https_loopback") != "passed"
+            or (env and "NEXUS_SMOKE_QT_REPLACEMENT" in env and result.get("qt_replacement") != "passed")):
         raise RuntimeError(result)
     print(label, result, flush=True)
+
+
+def smoke_replaced_qt(bundle: Path, executable: Path, label: str) -> None:
+    """Modify a disposable copy of QtCore and verify the loader uses it."""
+    name = {"win32": "Qt6Core.dll", "darwin": "QtCore"}.get(sys.platform, "libQt6Core.so.6")
+    libraries = {path.resolve() for path in bundle.rglob(name) if path.is_file()}
+    if len(libraries) != 1:
+        raise RuntimeError(f"Expected one physical {name} in {bundle}, found {len(libraries)}")
+    library = libraries.pop()
+    if not library.is_relative_to(bundle.resolve()):
+        raise RuntimeError(f"QtCore resolves outside the disposable bundle: {library}")
+    before = digest(library)
+    if sys.platform == "darwin":
+        framework = next(parent for parent in library.parents if parent.name == "QtCore.framework")
+        run("codesign", "--force", "--sign", "-", "--identifier", "org.nexus.test.QtCore", str(framework))
+        run("codesign", "--force", "--sign", "-", str(bundle))
+        run("codesign", "--verify", "--deep", "--strict", str(bundle))
+    else:
+        with library.open("ab") as stream:
+            stream.write(b"\nNexus QtCore replacement test marker\n")
+    after = digest(library)
+    if before == after:
+        raise RuntimeError("The replacement library must differ from the original")
+    smoke(executable, label, env={**os.environ, "NEXUS_SMOKE_QT_REPLACEMENT": str(library),
+                                  "NEXUS_SMOKE_QT_REPLACEMENT_SHA256": after})
+    print(f"{label} QtCore SHA-256: {before} -> {after}", flush=True)
 
 
 def windows(compiler: Path) -> None:
@@ -68,13 +95,16 @@ def windows(compiler: Path) -> None:
     shutil.make_archive(str(portable), "zip", DIST, NAME)
     with TemporaryDirectory(prefix="nexus-portable-") as folder:
         shutil.unpack_archive(f"{portable}.zip", folder)
-        smoke(Path(folder) / executable.relative_to(DIST), "windows-portable")
+        extracted = Path(folder) / executable.relative_to(DIST)
+        smoke(extracted, "windows-portable")
+        smoke_replaced_qt(extracted.parent, extracted, "windows-qt-replacement")
     run(str(compiler), f"/DAppVersion={VERSION}", f"/O{ARTIFACTS}", str(ROOT / "distribution/windows.iss"))
     with TemporaryDirectory(prefix="nexus-install-") as folder:
         installed = Path(folder) / NAME
         run(str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
             f"/DIR={installed}", "/NOICONS", timeout=180)
         smoke(installed / executable.name, "windows-installed")
+        smoke_replaced_qt(installed, installed / executable.name, "windows-installed-qt-replacement")
         run(str(installed / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", timeout=180)
         if (installed / executable.name).exists():
             raise RuntimeError("Uninstall left the application executable")
@@ -127,6 +157,10 @@ def linux(tool: Path, runtime: Path) -> None:
     evidence = {"highest_bundled_ELF_glibc_requirement": ".".join(map(str, highest))}
     (ARTIFACTS / "linux-elf-compatibility.json").write_text(json.dumps(evidence) + "\n", encoding="utf-8")
     print(evidence, flush=True)
+    with TemporaryDirectory(prefix="nexus-qt-replacement-") as folder:
+        run(str(appimage), "--appimage-extract", cwd=folder, stdout=subprocess.DEVNULL, timeout=120)
+        bundle = Path(folder) / "squashfs-root"
+        smoke_replaced_qt(bundle, bundle / "AppRun", "linux-qt-replacement")
 
 
 def macos() -> None:
@@ -149,6 +183,9 @@ def macos() -> None:
             executable = bundle / "Contents/MacOS" / NAME
             run("lipo", str(executable), "-verify_arch", arch)
             smoke(executable, f"macos-{arch}")
+            replacement = Path(folder) / "replaceable.app"
+            run("ditto", str(bundle), str(replacement))
+            smoke_replaced_qt(replacement, replacement / "Contents/MacOS" / NAME, f"macos-{arch}-qt-replacement")
         finally:
             run("hdiutil", "detach", str(mount), timeout=90)
 
