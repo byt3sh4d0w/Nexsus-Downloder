@@ -169,6 +169,10 @@ def record(notices: Path) -> None:
             if not candidates and sys.platform in {"win32", "darwin"}:
                 candidates = by_filename_casefold.get(name.casefold(), set())
             origin = {"kind": "unresolved"}
+            if len(candidates) != 1 and platform_runtime(name):
+                raise RuntimeError(
+                    f"Microsoft runtime collected from an unverified location: {path} "
+                    f"({len(candidates)} candidate origins)")
             if len(candidates) == 1:
                 source = next(iter(candidates))
                 if source not in origins:

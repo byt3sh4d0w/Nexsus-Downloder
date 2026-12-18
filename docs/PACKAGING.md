@@ -60,8 +60,10 @@ names and versions, and saved copyright files. It also copies common Debian
 license texts. Wheel digests come from PyPI and are enforced during CI
 installation. The native manifest records actual packaged files, identifies
 Windows UCRT/API-set and Visual C++ runtime components separately from PSF-2.0
-and LGPL code, and keeps unmatched files marked `toolchain-or-unresolved` with
-their recorded source path for review. The Linux AppImage runtime's statically
+and LGPL code, keeps other unmatched files marked `toolchain-or-unresolved` with
+their recorded source path for review, and rejects any Microsoft runtime file
+that does not resolve to exactly one verified collection origin. The Linux
+AppImage runtime's statically
 linked notices are shipped as `AppImage-runtime-LICENSE.txt` and
 `AppImage-runtime-third-party-LICENSE.txt`; those static components are not
 separate entries in the bundle file inventory.
