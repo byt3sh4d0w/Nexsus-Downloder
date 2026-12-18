@@ -30,7 +30,7 @@ is preserved in the repository history.
   documents the replacement procedure for each package format.
 - [x] CI smoke checks cover packaged HTTPS trust/rejection, torrent loopback transfer,
   SQLite/settings/icon behavior, CPU, RSS and startup timing.
-- [x] `1b9d7e5` packaging run [50231995173](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50231995173)
+- [x] `b561fb4` packaging run [50240294605](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
   verified all four platforms and the final notices/SBOM/provenance artifacts; the 43
   runner-collected system CRT copies are excluded from the Windows packages.
 
@@ -47,20 +47,20 @@ is preserved in the repository history.
   bundled). Windows OpenSSL DLLs are pinned by the build to the OpenSSL 3.5.10
   copies in the pinned PBS CPython `DLLs\` (build fails if absent; Apache-2.0 text
   shipped) and classify as `python-runtime-distribution` (Apache-2.0) in the
-  `1b9d7e5` inventory.
+  `b561fb4` inventory.
 - [ ] Seek an upstream correction (or explicitly accept the annotated verbatim copy)
   for the Qt/PySide6 macOS SBOMs: the single universal2 wheel's SBOMs self-describe
   as Darwin (arm64) builds, including in the Intel archive.
 - [ ] Verify users can run compatible modified builds on each platform, including
   local signing for modified macOS bundles. Byte-changed QtCore replacement smokes
-  passed on disposable Windows, Linux and macOS copies in the `1b9d7e5` packaging run;
+  passed on disposable Windows, Linux and macOS copies in the `b561fb4` packaging run;
   a source-built modified Qt has not yet been evidenced.
 - [ ] Complete trusted code signing/notarization (macOS is ad-hoc signed; Windows
   packages have no trusted publisher signature).
 
 ## 4. Tests and documentation
 
-- [x] Final required CI checks passed on `1b9d7e5`: 330 tests plus 9 responsive-layout
+- [x] Final required CI checks passed on `b561fb4`: 330 tests plus 9 responsive-layout
   tests on Linux, Windows and macOS for Python 3.12 and 3.13; lint and ruff passed.
   `tests.test_distribution` covers SPDX metadata and platform runtime classification.
 - [x] README, CHANGELOG, DEVELOPMENT_PROGRESS, PERFORMANCE_BENCHMARK and docs/PACKAGING

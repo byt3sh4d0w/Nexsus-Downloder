@@ -120,11 +120,11 @@ location. The Qt replacement smoke loads a byte-changed QtCore from disposable
 Windows, AppImage and macOS copies. The macOS copy uses local ad-hoc signatures.
 [Microsoft UCRT deployment](https://learn.microsoft.com/cpp/windows/universal-crt-deployment)
 
-The final candidate [`1b9d7e5` / run 50231995173](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50231995173)
+The final candidate [`b561fb4` / run 50240294605](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
 passed all four platform jobs (330 packaging-lock regressions plus 9 responsive-layout
-tests). Sizes against the draft: Windows Setup 33,933,266 bytes (-2.21%), Portable
-46,303,194 (-2.46%), Linux AppImage 67,435,000 (-5.38%), Arch 72,330,694 (-1.90%),
-macOS x86_64 49,995,330 (+2.16%) and arm64 47,664,836 (+2.27%). Byte-changed QtCore
+tests). Sizes against the draft: Windows Setup 33,928,396 bytes (-2.22%), Portable
+46,303,552 (-2.46%), Linux AppImage 67,435,000 (-5.38%), Arch 72,329,961 (-1.91%),
+macOS x86_64 49,995,346 (+2.16%) and arm64 47,664,170 (+2.27%). Byte-changed QtCore
 replacement smokes passed on disposable Windows portable and installed trees, the
 extracted AppImage and locally re-signed macOS bundles. The Windows inventory has
 67 records (10 Visual C++ platform-runtime files; system CRT copies excluded) with

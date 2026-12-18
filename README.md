@@ -184,7 +184,7 @@ docs/                assets, diagrams, interactive workflow page
 
 For v10.7.0 packaging work and native build instructions, see [Cross-platform packaging](docs/PACKAGING.md). The published stable release continues to use the source installation steps below.
 
-The v10.7.0 baseline remains an unpublished draft. Verified candidate build `1b9d7e5` passed all four platform packaging jobs, including six package forms, packaged HTTPS and torrent checks, byte-changed QtCore replacement checks, and 330 regressions plus nine responsive-layout tests under the packaging lock. Candidate binaries are available to signed-in GitHub reviewers. Source correspondence, runtime redistribution and signing remain open in the [packaging review](docs/PACKAGING.md#optimization-and-distribution-review). [Candidate artifacts](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50231995173)
+The v10.7.0 baseline remains an unpublished draft. Verified candidate build `b561fb4` passed all four platform packaging jobs, including six package forms, packaged HTTPS and torrent checks, byte-changed QtCore replacement checks, and 330 regressions plus nine responsive-layout tests under the packaging lock. Candidate binaries are available to signed-in GitHub reviewers. Source correspondence, runtime redistribution and signing remain open in the [packaging review](docs/PACKAGING.md#optimization-and-distribution-review). [Candidate artifacts](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
 
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 
