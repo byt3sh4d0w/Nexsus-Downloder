@@ -465,7 +465,7 @@ load varies.
 The candidate Linux AppImage passed glibc 2.35 compatibility inspection. Logs for the run
 record 303 tests plus 9 responsive-layout tests passing against the hash-locked packaging
 environment. Notice generation and native provenance improved in the follow-up packaging
-commit, and the final `43db1d1` rebuild pinned Windows OpenSSL and shipped the source
+commit, and the measured `43db1d1` rebuild pinned Windows OpenSSL and shipped the source
 offer; its sizes are recorded separately below.
 
 #### v10.7.0 measured candidate packages (`43db1d1`)
@@ -535,3 +535,19 @@ The Windows build at [`335caa4` / run 50228877236](https://github.com/byt3sh4d0w
 removed 43 copies of system runtime DLLs. The installer measured 33,938,910
 bytes (2.19% below the draft) and the portable ZIP measured 46,302,664 bytes
 (2.46% below the draft). Both passed their hosted packaged smoke tests.
+
+Final candidate [`1b9d7e5` / run 50231995173](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50231995173)
+passed all four platform packaging jobs. Against the draft assets: Windows Setup
+33,933,266 bytes (-2.21%), Portable ZIP 46,303,194 (-2.46%), Linux AppImage
+67,435,000 (-5.38%), Arch package 72,330,694 (-1.90%), macOS x86_64 DMG 49,995,330
+(+2.16%) and macOS arm64 DMG 47,664,836 (+2.27%). Final packaged smokes (startup /
+RSS / idle CPU / fixture): AppImage 0.485 s / 120.54 MiB / 0.95% / 0.508 s; Arch
+0.223 s / 115.84 MiB / 0.95% / 0.505 s; Windows installed 0.838 s / 116.46 MiB /
+6.29% / 0.545 s; Windows portable 5.007 s / 145.95 MiB / 6.29% / 0.532 s; macOS
+arm64 2.128 s / 165.06 MiB / 10.53% / 0.555 s; macOS x86_64 2.931 s / 133.75 MiB /
+14.64% / 0.582 s. Byte-changed QtCore replacement smokes passed on disposable
+Windows portable and installed copies, the extracted Linux AppImage and locally
+re-signed macOS copies. The Windows inventory has 67 records (10 Visual C++
+platform-runtime files; the 43 system CRT copies are excluded) and every platform
+inventory has zero unresolved files. The packaging lock ran 330 tests plus 9
+responsive-layout tests; the hosted matrix passed the same suites.

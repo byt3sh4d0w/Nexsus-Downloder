@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="174" viewBox="0 0 720 174" role="img" aria-labelledby="title desc">
   <title id="title">v10.7.0 Linux AppImage size</title>
-  <desc id="desc">Verified baseline 71.27 MB. Final CI candidate 67.42 MB. Both bars start at zero.</desc>
+  <desc id="desc">Verified baseline 71.27 MB. Final CI candidate 67.44 MB. Both bars start at zero.</desc>
   <rect width="720" height="174" rx="12" fill="#131a26"/>
   <g fill="#eaf0ff" font-family="system-ui,sans-serif">
     <text x="24" y="34" font-size="19" font-weight="700">Linux AppImage size</text>
     <text x="24" y="80" font-size="15">Baseline</text>
     <text x="24" y="126" font-size="15">Candidate</text>
     <text x="618" y="80" font-size="15">71.27 MB</text>
-    <text x="618" y="126" font-size="15">67.42 MB</text>
+    <text x="618" y="126" font-size="15">67.44 MB</text>
   </g>
   <rect x="132" y="61" width="456.12" height="25" rx="5" fill="#7891bb"/>
-  <rect x="132" y="107" width="431.48" height="25" rx="5" fill="#fb9c50"/>
+  <rect x="132" y="107" width="431.58" height="25" rx="5" fill="#fb9c50"/>
   <text x="24" y="153" fill="#b8c7e0" font-family="system-ui,sans-serif" font-size="12">Ubuntu CI package payload with targeted Linux symbol cleanup and zstd level 19, 256 KiB blocks</text>
 </svg>
