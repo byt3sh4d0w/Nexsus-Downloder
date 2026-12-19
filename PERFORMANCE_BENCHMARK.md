@@ -399,3 +399,156 @@ sample only. The detector stays advisory and adds no probe requests. See
 for adapter and storage measurements outside the simulator.
 
 The README dashboard uses [the verified figures](docs/performance-data.json).
+
+## v10.7.0 packaging measurements
+
+These Arch Linux Wayland samples use Python 3.12.16, PySide6 6.12.1, and the same isolated GUI and 1 MiB loopback HTTP fixture. The source launch uses the v10.7.0 candidate. The v10.6.1 release contained 1,922,692 bytes of tracked application source and icons, excluding Python and dependencies. The packaging work did not change the measured Phase 3 transfer scenarios above.
+
+| Launch | Python entry to visible window | RSS after a one-second startup idle sample | CPU during that sample | CPU for the HTTP fixture |
+| --- | ---: | ---: | ---: | ---: |
+| Source, median of three | 0.365 s | 135.43 MiB | 2.90% of one core | 0.01 s |
+| AppImage, single sample | 0.301 s | 132.68 MiB | 9.84% of one core | 0.03 s |
+
+The startup timer excludes AppImage extraction and executable bootstrapping. The first source sample took 0.580 s and OS caches were not reset. The single packaged sample and the small fixture cannot establish a steady-state performance change, production transfer overhead or cold-start timing. Physical multi-uplink throughput remains unverified.
+
+### v10.7.0 Linux packaging optimization
+
+The control was the verified Ubuntu-built x86_64 draft AppImage. The experiment
+repackaged the same payload with zstd level 19 and 256 KiB blocks and stripped
+nonessential symbols from CPython and libtorrent. The dynamic symbol listings
+matched before and after. Windows and macOS package options were held constant.
+
+| Metric | Draft control | Repackaged prototype |
+| --- | ---: | ---: |
+| AppImage bytes | 71,268,856 | 67,402,232 |
+| Median extraction, three alternating runs | 0.516 s | 0.516 s |
+| Median Python entry to visible Wayland window | 0.528 s | 0.527 s |
+| Median one-second startup idle RSS | 128.47 MiB | 127.78 MiB |
+| Median one-second startup CPU, one core | 6.31% | 6.31% |
+
+The original 11-second first launch did not recur in the extraction measurements.
+These runs did not flush the OS cache and do not establish cold-start latency.
+A level-3, 128 KiB trial extracted in 0.466 s median but grew to 81,930,744 bytes.
+The small RSS difference is insufficient to claim a sustained memory gain.
+
+#### v10.7.0 CI candidate packages (`0b212a8`)
+
+The packaged GitHub Actions run [49691069989](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/49691069989)
+built the candidate packages from `0b212a8`. All six package SHA-256 manifests passed,
+and every packaged smoke report passed `https_loopback` and `torrent_loopback` checks.
+Changes are computed against the draft release assets pinned to `028b6a3`.
+
+| Package | Draft bytes | Candidate bytes | Change |
+| --- | ---: | ---: | ---: |
+| Windows x64 Setup | 34,699,413 | 34,712,553 | +0.04% |
+| Windows x64 Portable ZIP | 47,471,450 | 47,472,447 | +0.00% |
+| Linux x86_64 AppImage | 71,268,856 | 67,406,328 | -5.42% |
+| Arch x86_64 package | 73,734,881 | 72,300,285 | -1.95% |
+| macOS x86_64 DMG | 48,936,023 | 49,018,363 | +0.17% |
+| macOS arm64 DMG | 46,606,468 | 46,608,550 | +0.00% |
+
+The CI packaged smoke runs are single point samples. Startup is Python entry to visible
+window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
+during that sample. Each smoke also performs the same 1 MiB loopback HTTP fixture and a
+local torrent transfer. They are not cold-start or steady-state measurements and runner
+load varies.
+
+| Packaged smoke | Draft startup / RSS / idle CPU | Candidate startup / RSS / idle CPU | Candidate HTTP fixture |
+| --- | --- | --- | ---: |
+| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.683 s / 120.49 MiB / 1.90% | 0.510 s |
+| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.400 s / 115.91 MiB / 0.95% | 0.507 s |
+| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 0.913 s / 116.04 MiB / 6.22% | 0.531 s |
+| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 3.746 s / 145.58 MiB / 6.18% | 0.537 s |
+| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 3.201 s / 166.80 MiB / 16.18% | 0.574 s |
+| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 4.051 s / 134.96 MiB / 23.41% | 0.587 s |
+
+The candidate Linux AppImage passed glibc 2.35 compatibility inspection. Logs for the run
+record 303 tests plus 9 responsive-layout tests passing against the hash-locked packaging
+environment. Notice generation and native provenance improved in the follow-up packaging
+commit, and the measured `43db1d1` rebuild pinned Windows OpenSSL and shipped the source
+offer; its sizes are recorded separately below.
+
+#### v10.7.0 measured candidate packages (`43db1d1`)
+
+The packaged GitHub Actions run [50065328338](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50065328338)
+built the measured candidate packages from `43db1d1`, a rebuild of the `8af8b8b` candidate with
+Windows OpenSSL pinned to the PBS CPython DLLs, a shipped source offer, and annotated macOS
+SBOM labels. All four platform jobs passed, all six packages across the four per-platform
+SHA-256 manifests verified, and every packaged
+smoke report passed `https_loopback` and `torrent_loopback` checks. Changes below are computed
+against the same draft release assets pinned to `028b6a3`; the intermediate `0b212a8` sizes are
+retained above. Every platform inventory now has zero top-level unresolved native
+files (43 Windows platform-runtime files retain toolchain collection `source_path`
+under `bundled_by`).
+
+| Package | Draft bytes | Final candidate bytes | Change |
+| --- | ---: | ---: | ---: |
+| Windows x64 Setup | 34,699,413 | 34,490,036 | -0.60% |
+| Windows x64 Portable ZIP | 47,471,450 | 47,289,902 | -0.38% |
+| Linux x86_64 AppImage | 71,268,856 | 67,422,712 | -5.40% |
+| Arch x86_64 package | 73,734,881 | 72,329,223 | -1.91% |
+| macOS x86_64 DMG | 48,936,023 | 49,988,794 | +2.15% |
+| macOS arm64 DMG | 46,606,468 | 47,650,189 | +2.24% |
+
+![Linux AppImage size before and after optimization](docs/assets/packaging-size.svg)
+
+Relative to the intermediate `0b212a8` candidate, the final run shrank Windows Setup by
+222,517 bytes and Portable by 182,545 bytes, grew AppImage by 16,384 bytes, Arch by
+28,938 bytes, macOS x86_64 by 970,431 bytes and macOS arm64 by 1,041,639 bytes.
+Relative to the superseded `8af8b8b` candidate, Windows Setup and Portable shrank by
+220,712 and 195,355 bytes (pinned PBS OpenSSL DLLs replacing the previously collected
+MySQL copies) and macOS x86_64 by 192,607 bytes; the other packages moved by under
+6,500 bytes. Linux remains smaller than the draft while both macOS DMGs are about 2% larger.
+
+The CI packaged smoke runs are single point samples. Startup is Python entry to visible
+window, RSS is measured after the one-second idle sample, and CPU is one-core percentage
+during that sample. Each smoke also performs the same 1 MiB loopback HTTP fixture and a
+local torrent transfer. They are not cold-start or steady-state measurements and runner
+load varies.
+
+| Packaged smoke | Draft startup / RSS / idle CPU | Final startup / RSS / idle CPU | Final HTTP fixture |
+| --- | --- | --- | ---: |
+| Linux AppImage (xcb) | 0.450 s / 120.57 MiB / 1.90% | 0.687 s / 120.50 MiB / 0.95% | 0.579 s |
+| Arch package (offscreen) | 0.307 s / 116.54 MiB / 1.96% | 0.317 s / 116.52 MiB / 2.06% | 0.507 s |
+| Windows installed | 0.956 s / 116.23 MiB / 6.35% | 0.847 s / 116.50 MiB / 6.16% | 0.533 s |
+| Windows portable | 4.367 s / 145.10 MiB / 7.89% | 7.252 s / 146.50 MiB / 6.32% | 0.532 s |
+| macOS arm64 | 3.237 s / 166.58 MiB / 14.98% | 2.867 s / 165.08 MiB / 12.89% | 0.563 s |
+| macOS x86_64 | 4.842 s / 137.36 MiB / 37.39% | 6.083 s / 128.34 MiB / 38.08% | 0.621 s |
+
+The final Linux AppImage passed glibc 2.35 compatibility inspection. The packaging lock ran
+324 tests plus 9 responsive-layout tests, and the required hosted matrix passed all 324
+tests plus 9 responsive-layout tests on Linux, Windows and macOS for Python 3.12 and 3.13.
+The Windows native inventory records both OpenSSL DLLs from the pinned PBS CPython
+build (builds before the pinning collected them from the runner's MySQL 8.4
+directory as `toolchain-or-unresolved`); publication remains blocked pending the
+corresponding-source, runtime-terms and signing gates in
+[docs/PACKAGING.md](docs/PACKAGING.md).
+
+Build [`e3543f7` / run 50223429915](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50223429915)
+passed all four platform packaging jobs after the license attribution changes.
+The Linux packaging lock ran 327 regressions and nine responsive-layout tests,
+and its AppImage remained within glibc 2.35. These smoke samples do not replace
+the matched measurements above. The packaging follow-up preserves the existing
+download performance data and reproducible graph inputs.
+
+The Windows build at [`335caa4` / run 50228877236](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50228877236)
+removed 43 copies of system runtime DLLs. The installer measured 33,938,910
+bytes (2.19% below the draft) and the portable ZIP measured 46,302,664 bytes
+(2.46% below the draft). Both passed their hosted packaged smoke tests.
+
+Final candidate [`b561fb4` / run 50240294605](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
+passed all four platform packaging jobs. Against the draft assets: Windows Setup
+33,928,396 bytes (-2.22%), Portable ZIP 46,303,552 (-2.46%), Linux AppImage
+67,435,000 (-5.38%), Arch package 72,329,961 (-1.91%), macOS x86_64 DMG 49,995,346
+(+2.16%) and macOS arm64 DMG 47,664,170 (+2.27%). Final packaged smokes (startup /
+RSS / idle CPU / fixture): AppImage 0.512 s / 120.52 MiB / 1.90% / 0.512 s; Arch
+0.656 s / 116.45 MiB / 1.05% / 0.508 s; Windows installed 0.899 s / 116.84 MiB /
+6.17% / 0.535 s; Windows portable 5.326 s / 146.46 MiB / 9.24% / 0.532 s; macOS
+arm64 2.062 s / 167.81 MiB / 10.82% / 0.556 s; macOS x86_64 2.690 s / 133.75 MiB /
+16.20% / 35.519 s (runner stall during the fixture sample; the check still passed).
+Byte-changed QtCore replacement smokes passed on disposable
+Windows portable and installed copies, the extracted Linux AppImage and locally
+re-signed macOS copies. The Windows inventory has 67 records (10 Visual C++
+platform-runtime files; the 43 system CRT copies are excluded) and every platform
+inventory has zero unresolved files. The packaging lock ran 330 tests plus 9
+responsive-layout tests; the hosted matrix passed the same suites.

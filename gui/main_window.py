@@ -1700,9 +1700,10 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: QMessageBox.warning(
                 self, "Torrent restore", "Some torrents could not be restored:\n\n" + "\n".join(failed)))
 
-    def _torrent_refresh_row(self, key):
+    def _torrent_refresh_row(self, key, info=None):
         if not self.torrent_manager: return
-        info = self.torrent_manager.status(key)
+        if info is None:
+            info = self.torrent_manager.status(key)
         r = self.torrent_table.row_of(key)
         if r is not None:
             self._set_torrent_row(r, key, info); return
@@ -1750,7 +1751,7 @@ class MainWindow(QMainWindow):
         n = len(stats)
         self.torrent_page.summary.setText(f"{n} torrent{'s' if n != 1 else ''}  ·  ↓ {self.fmt_bytes(sum(i.download_rate for _, i in stats))}/s  ·  ↑ {self.fmt_bytes(sum(i.upload_rate for _, i in stats))}/s" if n else "")
         for key, info in stats:
-            self._torrent_refresh_row(key)
+            self._torrent_refresh_row(key, info)
             row = self.db.get_torrent(key)
             if row:
                 try:
@@ -1978,7 +1979,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
-def run():
+def run(on_ready=None):
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
@@ -1986,7 +1987,11 @@ def run():
     font = QFont(); font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica Neue", "Arial"]); font.setPointSize(10)
     app.setFont(font)
     apply_theme(app, load_settings())
-    window = MainWindow(); window.show(); sys.exit(app.exec())
+    window = MainWindow()
+    window.show()
+    if on_ready is not None:
+        QTimer.singleShot(0, lambda: on_ready(app, window))
+    sys.exit(app.exec())
 
 
 def apply_theme(app, settings=None):

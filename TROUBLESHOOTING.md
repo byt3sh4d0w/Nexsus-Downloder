@@ -35,3 +35,7 @@
 - **Animations feel heavy**: Settings → Appearance → Reduced motion.
 
 Still stuck? Open a bug report (sanitised logs, no tokens or signed URLs).
+
+## Packaged application troubleshooting
+
+Keep the complete portable directory together. For AppImage execution without FUSE, use `APPIMAGE_EXTRACT_AND_RUN=1` as described in the [packaging guide](docs/PACKAGING.md). macOS build artifacts use ad-hoc signing for testing. Check the published release notes for trusted signing and compatible versions before installation.

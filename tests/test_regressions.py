@@ -164,7 +164,7 @@ class DisappearingDownloads(Base):
     def test_downloads_restored_after_restart(self):
         w = self.win; w.settings["auto_start"] = False
         self.submit(name="persist.bin"); rid = w.db.all()[0]["id"]
-        w2 = M.MainWindow(); pump(0.5)
+        w2 = TN.make_test_window(); pump(0.5)
         try:
             self.assertEqual(w2.table.rowCount(), 1); self.assertEqual(w2.table.rid_at(0), rid)
             self.assertFalse(w2.table.isRowHidden(0)); self.assertEqual(w2.table.item(0, C_NAME).text(), "persist.bin")
@@ -322,7 +322,7 @@ class ConnectionSettings(Base):
     def test_restored_download_uses_its_own_connections_not_global(self):
         w = self.win; w.settings["auto_start"] = False
         self.submit(name="r.bin", conns=11); rid = w.db.all()[0]["id"]
-        w2 = M.MainWindow(); pump(0.4)
+        w2 = TN.make_test_window(); pump(0.4)
         try:
             w2.settings["connections"] = 3
             w2.start_job(rid, dict(w2.db.get(rid))); self.assertEqual(w2.jobs[rid].connections, 11)

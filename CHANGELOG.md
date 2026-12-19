@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
+## [Unreleased] — v10.7.0
+
+- Add native packaging recipes for Windows installer and portable builds, Linux AppImage and Arch builds, and separate Apple Silicon and Intel disk images.
+- Pin the build environment and wheel hashes. Add packaged trusted and untrusted HTTPS checks, SHA-256 manifests and native dependency inventories.
+- Reduce Linux package size with targeted symbol cleanup and AppImage compression settings. In the final candidate comparison against the draft assets, the Linux AppImage fell from 71,268,856 to 67,435,000 bytes and the Arch package from 73,734,881 to 72,329,961 bytes.
+- Record SPDX license expressions and dependency links in the CycloneDX SBOM. Include the wheel notices and upstream Qt and AppImage license records. Attribute the pinned Windows and macOS OpenSSL binaries to Apache-2.0.
+- Ship identified CPython native dependency notices, record the Python build identifier when present and distinguish CPython wrapper licensing from the licenses of its native dependencies.
+- Exclude runner-collected Windows system UCRT and API-set DLLs from packages targeting Windows 10 and later. Check the origin of any bundled Visual C++ runtime before packaging.
+- Exercise loading a byte-changed QtCore in disposable package copies, locally re-signing the macOS copies. Track exact source correspondence, Microsoft distribution terms and trusted signing in the packaging review.
+- Use one torrent status snapshot for the table and database during each refresh so Seeding and saved completion agree.
+
 ## [10.6.1] — 2026-12-15
 
 Published from commit `67985f6`. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)

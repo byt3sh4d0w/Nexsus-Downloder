@@ -2,6 +2,15 @@
 
 ## Current development checkpoint
 
+- GUI test windows use a fixture for background adapter scans.
+  Adapter and manual-scan tests keep their own fixtures and assertions.
+  This removes the dependency on public connectivity probes during GUI test setup.
+- The torrent status refresh shares one backend snapshot between the table and
+  database. A deterministic regression covers the transition to Seeding while
+  the existing loopback lifecycle test still checks saved completion and SHA-256.
+
+- v10.7.0 packaging continues in draft [PR #14](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/14) on `codex/v10.7.0-packaging`. The unpublished release and its existing assets are pinned to `028b6a3`. Build `b561fb4` passed all platform packaging, regression and lint jobs. The Linux packaging lock ran 330 regressions plus nine responsive-layout tests. An earlier Apple Silicon job at `250d0d5` was cancelled by runner capacity and passed on retry. OpenSSL attribution covers PBS CPython and the macOS libtorrent wheel. The [packaging review](docs/PACKAGING.md#optimization-and-distribution-review) tracks system CRT exclusion, QtCore loading and source and redistribution gates. [Verified packaging run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
+
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,
   probe feedback and table layout. On the Linux investigation host, `wlo1`
@@ -36,7 +45,9 @@ The application runs from source on Python 3.12 or 3.13. Create and activate
 an isolated environment with `python -m venv .venv`, install with
 `python -m pip install -r requirements-dev.txt`, and launch with
 `python main.py`. See the [platform setup](README.md#installation) for
-`run_nexus.sh` and `run_nexus.bat`. Packaged builds remain planned.
+`run_nexus.sh` and `run_nexus.bat`. Native packages are built and verified in the
+packaging CI; public binary publication remains blocked by the licensing,
+corresponding-source and code-signing gates in [docs/PACKAGING.md](docs/PACKAGING.md).
 
 Use `python -m unittest tests.test_multinet` for focused HTTP scheduler tests
 and `python -m unittest discover -s tests -v` for the full suite. Set
