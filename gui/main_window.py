@@ -994,6 +994,8 @@ class MainWindow(QMainWindow):
         return (time.time() - self._startup_time) > 3.0
 
     def _ui_tick(self):
+        if self._shutting_down.is_set():
+            return
         if self._network_ready_for_autostart():
             self._start_queued_jobs()
         now = time.time()
@@ -2008,6 +2010,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._shutting_down.set()
+        self.timer.stop(); self.net_timer.stop(); self.progress_timer.stop()   # a closed window must not tick, let alone autostart queued rows
         if self.torrent_manager is not None:
             try:
                 for k, i in self.torrent_manager.all_status(): self.db.update_torrent(k, status=i.state)      # so a Pause survives the restart
