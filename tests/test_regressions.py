@@ -392,6 +392,15 @@ class ConnectionSettings(Base):
         from gui.new_download import NewDownloadDialog
         FakeDialogReal = NewDownloadDialog("", self.win); self.assertEqual((FakeDialogReal.connections.minimum(), FakeDialogReal.connections.maximum()), (1, 32)); FakeDialogReal.close()
 
+    def test_unshown_new_download_dialog_does_not_appear(self):
+        # Regression: the ctor's QTimer.singleShot(0, _bring_to_front) used to showNormal()
+        # unconditionally, so a dialog constructed only for inspection popped up modal on
+        # the next tick and blocked the main window's Delete shortcut in later tests.
+        from gui.new_download import NewDownloadDialog
+        dlg = NewDownloadDialog("", self.win); self.addCleanup(dlg.close)
+        pump(0.2)
+        self.assertFalse(dlg.isVisible(), "a never-shown dialog must stay hidden")
+
 
 class SettingsTests(Base):
     def setUp(self):

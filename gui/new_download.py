@@ -212,6 +212,8 @@ class NewDownloadDialog(QDialog):
         self.move(avail.x() + (avail.width()-self.width())//2, avail.y() + (avail.height()-self.height())//2)
 
     def _bring_to_front(self):
+        if not self.isVisible():
+            return      # constructed but never shown (or already closed): the ctor's 0ms timer must not pop it up modally
         self.setWindowState(self.windowState() & ~Qt.WindowMinimized | Qt.WindowActive)
         self.showNormal(); self.raise_(); self.activateWindow(); self.url_edit.setFocus(); self.url_edit.selectAll()
 
