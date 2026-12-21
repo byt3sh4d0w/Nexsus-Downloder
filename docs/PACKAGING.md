@@ -41,10 +41,15 @@ Scanning the pinned Python versions with pip-audit returned no known advisories 
 
 ## Optimization and distribution review
 
-The historical draft assets remain pinned to `028b6a3`. The next candidate is
-built per platform with hash-locked wheels. Linux removes nonessential symbol
-tables from CPython and libtorrent after comparing dynamic exports, and uses
-zstd level 19 with 256 KiB SquashFS blocks. The [paired measurements](../PERFORMANCE_BENCHMARK.md#v1070-linux-packaging-optimization)
+GitHub lists v10.7.0 as a published release with 13 assets, published on
+19 December 2026 at 12:03:22 IST. Its tag points to `028b6a3`. The packaging
+branch subsequently merged at `6df3ed6`. The later candidate verification
+below refers to separate builds. [v10.7.0 release](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.7.0) ·
+[PR #14](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/14)
+
+Later candidates were built per platform with hash-locked wheels. Linux removes
+nonessential symbol tables from CPython and libtorrent after comparing dynamic
+exports, and uses zstd level 19 with 256 KiB SquashFS blocks. The [paired measurements](../PERFORMANCE_BENCHMARK.md#v1070-linux-packaging-optimization)
 compare reconstruction of the same baseline payload on Arch. Qt's GTK platform
 theme and Windows software OpenGL fallback are retained because file-dialog and
 graphics compatibility are part of normal operation.
@@ -130,7 +135,8 @@ extracted AppImage and locally re-signed macOS bundles. The Windows inventory ha
 67 records (10 Visual C++ platform-runtime files; system CRT copies excluded) with
 zero unresolved files on every platform.
 
-**Public distribution review remains open.**
+**Public distribution review remains open.** The following gates still need
+evidence for the published assets and for future publication.
 
 - Match the exact Qt/PySide6 wheel build configuration and patches to the
   source archive or use a controlled compatible build with recorded inputs.

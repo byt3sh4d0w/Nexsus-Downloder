@@ -2,6 +2,95 @@
 
 ## Current development checkpoint
 
+### v10.8.0 alpha.1 — N108-01 local baseline
+
+- Isolated branch `codex/v10.8.0-local` starts at
+  `6df3ed6f8b4a3dc5e4473869200c255f4000ae88`, the local `origin/main`
+  ref and PR #14 merge. Tree `ae797188416cc912655f62132d36b567fa78a748`
+  also matches the clean primary checkout at `c1fca67`. The v10.7.0 release
+  is published at the older tag commit `028b6a3`. The [packaging review](docs/PACKAGING.md#optimization-and-distribution-review)
+  records publication separately from CRT provenance, redistribution rights,
+  corresponding source, native dependency review and publisher signing.
+- The original `Nexus-Latest-2026-12-20_215951.tar.gz` passed `gzip -t`.
+  All 154 regular members matched baseline Git blobs, including docs, manifests,
+  tests and assets. Eighteen members differed in executable mode. A Git archive
+  replacement passed the same blob and mode checks and is registered locally as
+  `Nexus-v10.8.0-alpha.1-baseline-source.tar.gz`. Its SHA-256 is
+  `8f7df652394eb238ab8ed7b3a6dd05c59ebbf0a57a08e138ef923e57a0ba57ab`.
+  Checks streamed members without extraction and screened paths, member types,
+  ignored environments/builds/caches, local configuration names, binary/data
+  artifact names and common credential signatures. Classifiers are heuristic.
+  The original archive SHA-256 is
+  `1faead269b272a565366cbd86ed1c038d8cf2af041bb27a41d4e3546695d6b0e`.
+- Existing primary `.venv312` (Python 3.12.16, Qt 6.12.1), fresh HOME/XDG,
+  offscreen Qt and loopback fixtures. `python -m unittest tests.test_ui
+  tests.test_layout tests.test_responsive tests.test_appearance
+  tests.test_network_buttons` passed 62 tests in 48.961 s.
+  `python -m unittest tests.test_regressions tests.test_integrity
+  tests.test_distribution tests.test_collection_guard` passed 92 tests in
+  80.462 s. Zero skips in both runs. The sandboxed attempts reported 14 GUI
+  and 53 regression errors from denied socket creation. Loopback-enabled
+  reruns passed. The offline dependency check verified 15 packages. Ruff was
+  unavailable in the selected environment.
+
+**Offscreen GUI baseline**
+
+Run the private harness from the checkout with the same Python interpreter.
+It creates a fresh HOME and XDG directories for every child and replaces live
+adapter probes with an empty fixture. Five serial samples per workload on Arch
+Linux x86_64, kernel 6.18.67-1-lts, Intel Core i5-12450H. Values are median
+[minimum–maximum].
+
+```sh
+n108_python=/home/samurai/My-Project/Nexsus-Downloder/.venv312/bin/python
+UV_OFFLINE=1 UV_NO_CACHE=1 uv pip check --python "$n108_python"
+"$n108_python" /tmp/n108-alpha1.3YVgwhZJ/gui_baseline.py idle 5
+"$n108_python" /tmp/n108-alpha1.3YVgwhZJ/gui_baseline.py active 5
+```
+
+| Metric | Empty Downloads page | One loopback HTTP transfer |
+|---|---:|---:|
+| Harness entry to first Qt callback after show, ms | 363.0 [355.0–390.5] | 371.8 [370.1–391.9] |
+| Process CPU, % of one logical core | 1.94 [1.69–2.13] | 13.15 [12.61–13.90] |
+| End-of-sample RSS, MiB | 129.00 [128.82–129.02] | 145.30 [145.14–145.33] |
+| Sampled process threads, overall range | 6–7 | 7–24 |
+| 50 ms heartbeat p95, ms | 51.85 [50.93–52.01] | 50.98 [50.91–52.37] |
+| 40 ms progress timer calls | 102 [101–104] | 102 [101–102] |
+| 1 s UI/torrent tick and 2 s scan tick calls | 3 and 1 | 4 and 2 |
+| Fixture payload throughput, MB/s | — | 1.961 [1.953–1.968] |
+
+Idle observation ran about four seconds. Active throughput covers 8 MB from the
+existing `tests.netsim.Sim` capped at 2 MB/s, from job start to the Qt observer
+seeing persisted completion. All five payloads matched SHA-256. Active process
+metrics include fixture server threads, and active startup includes fixture
+setup. The heartbeat measures event-loop scheduling. Native first paint, input
+latency, screen reader behavior, active torrent animation, physical adapter
+participation and physical throughput remain unmeasured. The eight 1440×880
+dark/light baseline PNGs are in `/tmp/n108-alpha1.3YVgwhZJ/before/`.
+
+**GUI paths and next increments**
+
+1. **Layout and appearance:** keep `gui/main_window.py`, `gui/download_table.py`
+   and `gui/theme.py` changes focused on existing controls. Use responsive,
+   layout and appearance tests. Preserve keyboard focus, legible status text
+   and both themes at 980 px and wider.
+2. **Queue and settings:** trace queue admission and the existing
+   `SettingsDialog` save path before changing `gui/main_window.py` or
+   `gui/settings_dialog.py`. Extend UI/regression coverage for each changed
+   transition. Preserve restored rows, sorting/filtering, limits, cancel and
+   live appearance changes while a fixture transfer runs. Keep settings and
+   SQLite compatibility.
+3. **Measured GUI work:** `MainWindow` builds widgets and restores SQLite state
+   before show. Worker notifications reach Qt slots via `download_update` and
+   `network_update`. The GUI tick admits queued jobs and refreshes metrics,
+   while torrent polling persists a shared status snapshot. Check the 40 ms
+   torrent progress timer first. Tie its activity to visible animation and
+   reduced motion, with regression coverage for the measured idle callbacks.
+   Re-run identical idle and active workloads and keep a change only if it
+   removes avoidable callbacks while preserving active progress and completion.
+
+### Prior checkpoints
+
 - GUI test windows use a fixture for background adapter scans.
   Adapter and manual-scan tests keep their own fixtures and assertions.
   This removes the dependency on public connectivity probes during GUI test setup.
@@ -9,7 +98,7 @@
   database. A deterministic regression covers the transition to Seeding while
   the existing loopback lifecycle test still checks saved completion and SHA-256.
 
-- v10.7.0 packaging continues in draft [PR #14](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/14) on `codex/v10.7.0-packaging`. The unpublished release and its existing assets are pinned to `028b6a3`. Build `b561fb4` passed all platform packaging, regression and lint jobs. The Linux packaging lock ran 330 regressions plus nine responsive-layout tests. An earlier Apple Silicon job at `250d0d5` was cancelled by runner capacity and passed on retry. OpenSSL attribution covers PBS CPython and the macOS libtorrent wheel. The [packaging review](docs/PACKAGING.md#optimization-and-distribution-review) tracks system CRT exclusion, QtCore loading and source and redistribution gates. [Verified packaging run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
+- v10.7.0 packaging merged in [PR #14](https://github.com/byt3sh4d0w/Nexsus-Downloder/pull/14). The published release tag points to `028b6a3`. Later build `b561fb4` passed all platform packaging, regression and lint jobs. The Linux packaging lock ran 330 regressions plus nine responsive-layout tests. An earlier Apple Silicon job at `250d0d5` was cancelled by runner capacity and passed on retry. OpenSSL attribution covers PBS CPython and the macOS libtorrent wheel. The [packaging review](docs/PACKAGING.md#optimization-and-distribution-review) tracks system CRT exclusion, QtCore loading and source and redistribution gates. [Verified packaging run](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
 
 - The v10.6.1 Networks maintenance work merged in PR #11 at `dccaff0`.
   It scopes changes to adapter discovery,
@@ -23,7 +112,7 @@
   buttons, then uses spare space for full headings. Live Wi-Fi and the default
   filter passed, along with fixture-based USB tethering, reconnects, app
   disable/re-enable, and probe grace. Physical USB tethering remains unverified.
-- The latest stable release is **v10.6.1** at `67985f6`. All 16 CI checks passed
+- The v10.6.1 stable release is at `67985f6`. All 16 CI checks passed
   on PR #12, and all eight post-merge checks passed. Hosted Linux ran 312
   regression tests with zero skips. Each source archive matched all 120 tracked
   files byte-for-byte. Fetch and run `git rev-parse origin/main` for the current
