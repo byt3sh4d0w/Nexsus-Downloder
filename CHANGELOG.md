@@ -2,7 +2,16 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [Unreleased] — v10.7.0
+## [Unreleased] — v10.8.0 beta.2
+
+- Show unknown download totals explicitly and expose row actions through Menu and Shift+F10.
+- Keep download, torrent and network animations responsive to reduced-motion settings. Run torrent progress animation only while it is visible and needed.
+- Route Settings validation to the affected field and preserve both focus and selection on accent swatches.
+- Fit NetworkCombiner labels and metrics at compact widths and reserve chart space only when it fits.
+
+## [10.7.0] — Release and packaging verification
+
+The published tag points to `028b6a3`. The packaging notes below include later candidate verification.
 
 - Add native packaging recipes for Windows installer and portable builds, Linux AppImage and Arch builds, and separate Apple Silicon and Intel disk images.
 - Pin the build environment and wheel hashes. Add packaged trusted and untrusted HTTPS checks, SHA-256 manifests and native dependency inventories.

@@ -2,6 +2,32 @@
 
 ## Current development checkpoint
 
+### v10.8.0 beta.2 — N108-15 local candidate
+
+- App and Arch recipe metadata identify 10.8.0. The README and changelog mark
+  beta.2 as a development candidate pending independent review and retain the
+  published release history and packaging gates.
+- The existing packaging smoke ran from source on Linux with Qt offscreen,
+  a disposable profile, adapter probes stubbed, and torrent discovery
+  disabled. HTTP payload integrity, trusted and untrusted HTTPS, and local
+  torrent transfer passed. Windows and macOS evidence remains historical
+  at `b561fb4`. [Platform packaging evidence](docs/PACKAGING.md#optimization-and-distribution-review)
+- Offline dependency consistency passed for 15 packages. The earlier
+  pip-audit 2.10.1 check reported zero known advisories for 15 installed
+  packages and 14 locked packaging packages. Native libraries were outside
+  that audit. Dashboard and Python compilation checks passed. The verified
+  temporary Ruff binary passed on beta.1 before the interruption and was
+  unavailable for the final candidate check after resumption.
+- Isolated Python 3.12.16 discovery ran 366 tests in 468.267 s with
+  two failures and zero skips. The queue fixture reached both held endpoints
+  but did not observe both rows downloading within the existing bound.
+  The keyboard test verified Enter but Delete did not remove its row.
+  Both passed when rerun together in isolation (2 tests, 3.361 s).
+  Their full-suite interaction remains unresolved, so the release gate is open.
+- The beta.1 measurement summary survived the interruption in this checkpoint.
+  The original temporary harness and sample paths were unavailable after
+  resumption.
+
 ### v10.8.0 beta.1 — N108-11 GUI animation
 
 - Review findings RM-1, RM-2 and RM-3 were reproduced against alpha.3 before

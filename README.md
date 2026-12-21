@@ -6,7 +6,7 @@
 
 **A resumable desktop download manager for Windows, Linux and macOS, with multi-connection HTTP/HTTPS, optional multi-network downloads and BitTorrent.**
 
-[![Latest stable release v10.6.1](https://img.shields.io/badge/stable-v10.6.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
+[![Stable source release v10.6.1](https://img.shields.io/badge/stable-v10.6.1-ff9a3c)](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1) ![Main CI](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/tests.yml/badge.svg?branch=main) ![Main lint](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/workflows/lint.yml/badge.svg?branch=main) ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-3776ab) ![OS](https://img.shields.io/badge/OS-Windows%20%7C%20Linux%20%7C%20macOS-555555) [![MIT license](https://img.shields.io/badge/license-MIT-2fd39a)](LICENSE)
 
 [Install](#installation) · [Quick Start](#usage-guide) · [Releases](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases) · [How it works](#how-nexus-downloader-works) · [Security](#security-and-privacy) · [Tests](#testing-and-quality)
 
@@ -18,7 +18,7 @@
 
 ## About the project
 
-**v10.6.1** is the latest stable release for Windows, Linux and macOS. It improves the Networks page layout, adapter discovery and connection status. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)
+**v10.6.1** is a published stable source release for Windows, Linux and macOS. It improves the Networks page layout, adapter discovery and connection status. [Release notes and source downloads](https://github.com/byt3sh4d0w/Nexsus-Downloder/releases/tag/v10.6.1)
 
 The tagged release passed 312 regression tests with zero skips on hosted Linux. Live Wi-Fi was verified on Arch Linux. USB tethering was tested with fixtures. Physical USB tethering remains unverified. [Changelog](CHANGELOG.md)
 
@@ -184,7 +184,7 @@ docs/                assets, diagrams, interactive workflow page
 
 For v10.7.0 packaging work and native build instructions, see [Cross-platform packaging](docs/PACKAGING.md). The published stable release continues to use the source installation steps below.
 
-The v10.7.0 baseline remains an unpublished draft. Verified candidate build `b561fb4` passed all four platform packaging jobs, including six package forms, packaged HTTPS and torrent checks, byte-changed QtCore replacement checks, and 330 regressions plus nine responsive-layout tests under the packaging lock. Candidate binaries are available to signed-in GitHub reviewers. Source correspondence, runtime redistribution and signing remain open in the [packaging review](docs/PACKAGING.md#optimization-and-distribution-review). [Candidate artifacts](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
+**v10.8.0 beta.2** is a local development candidate pending independent review. The published v10.7.0 assets are pinned to the older release commit `028b6a3`. Verified candidate build `b561fb4` passed all four platform packaging jobs, including six package forms, packaged HTTPS and torrent checks, byte-changed QtCore replacement checks, and 330 regressions plus nine responsive-layout tests under the packaging lock. Candidate binaries are available to signed-in GitHub reviewers. Source correspondence, runtime redistribution and signing remain open in the [packaging review](docs/PACKAGING.md#optimization-and-distribution-review). [Candidate artifacts](https://github.com/byt3sh4d0w/Nexsus-Downloder/actions/runs/50240294605)
 
 Install Python 3.12 or 3.13 and run the commands from the project directory. Torrent support requires a libtorrent wheel for your Python and OS.
 

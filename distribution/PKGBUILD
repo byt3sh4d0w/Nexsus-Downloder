@@ -1,6 +1,6 @@
 # Build with the prepared onedir payload and checksum created by package.py.
 pkgname=nexus-downloader
-pkgver=10.7.0
+pkgver=10.8.0
 pkgrel=1
 pkgdesc='Resumable graphical HTTP and BitTorrent download manager'
 arch=('x86_64')
