@@ -10,7 +10,7 @@ import os
 from collections import deque
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, QTimer, Qt, QRect, QSize, QPointF
-from PySide6.QtGui import QColor, QFontMetrics, QLinearGradient, QPaintEvent, QBrush, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPaintEvent, QBrush, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QWidget
 
 # ---- palettes ------------------------------------------------------------
@@ -608,31 +608,52 @@ class NetworkCombiner(QWidget):
         faint_q = QColor(FAINT)
         border_q = QColor(BORDER)
 
-        # Center combiner node
-        center_x = w * 0.48
-        center_y = h * 0.48
+        margin = 20
+        center_x = int(w * 0.48)
+        center_y = h // 2
         node_r = 28
+        node_left = center_x - node_r
+        name_font = p.font()
+        detail_font = QFont(name_font); detail_font.setPointSize(9); detail_font.setBold(False)
+        title_font = QFont(detail_font); title_font.setPointSize(10)
+        rate_font = QFont(detail_font); rate_font.setPointSize(22); rate_font.setBold(True)
+        name_height = QFontMetrics(name_font).height()
+        detail_height = QFontMetrics(detail_font).height()
+
+        def draw_label(text, area, font, color):
+            if area.isEmpty():
+                return
+            p.setFont(font)
+            p.setPen(color)
+            label = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, area.width())
+            p.drawText(area, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
 
         # Draw left-hand adapter paths into the combiner
         usable = sorted(self.adapters, key=lambda a: not a.get("enabled", True) or a.get("state") == "DISCONNECTED")
         if not usable:
             usable = [{"name": "No active adapters", "rate": 0.0, "state": "DISCONNECTED"}]
 
-        n_paths = min(len(usable), 5)
-        path_y_spacing = max(26, min(42, int((h - 40) / max(1, n_paths))))
-        start_y = center_y - (n_paths - 1) * path_y_spacing * 0.5
+        row_height = name_height + detail_height + 4
+        available_height = max(0, h - 24)
+        n_paths = min(len(usable), 5, available_height // row_height)
+        footer_height = detail_height + 4 if len(usable) > n_paths else 0
+        n_paths = min(n_paths, max(0, available_height - footer_height) // row_height)
+        start_y = 12 + max(0, available_height - footer_height - n_paths * row_height) // 2
+        adapter_width = max(0, min(160, node_left - margin - 36))
+        path_start = min(node_left, margin + adapter_width + 8)
 
         for idx, a in enumerate(usable[:n_paths]):
-            sy = start_y + idx * path_y_spacing
-            sx = 20.0
+            y = start_y + idx * row_height
+            sy = y + name_height
             rate = a.get("rate", 0.0)
             active = (a.get("enabled", True) and (rate or 0) > 0
                       and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING"))
 
             # Curved path from adapter to combiner
             path = QPainterPath()
-            path.moveTo(sx + 140, sy)
-            path.cubicTo(center_x * 0.5, sy, center_x * 0.7, center_y, center_x - node_r, center_y)
+            path.moveTo(path_start, sy)
+            halfway = (path_start + node_left) / 2
+            path.cubicTo(halfway, sy, halfway, center_y, node_left, center_y)
 
             path_col = accent_q if active else border_q
             pen_w = 2.5 if active else 1.2
@@ -652,22 +673,16 @@ class NetworkCombiner(QWidget):
                 p.restore()
 
             # Adapter label + speed on left
-            p.setPen(QPen(QColor(TEXT) if active else muted_q, 1))
-            lbl = str(a.get("name") or "Adapter")
-            if len(lbl) > 18:
-                lbl = lbl[:16] + "…"
-            p.drawText(int(sx), int(sy - 3), lbl)
-
-            p.setPen(QPen(accent_q if active else faint_q, 1))
-            f = p.font()
-            f.setPointSize(9)
-            p.setFont(f)
+            draw_label(str(a.get("name") or "Adapter"), QRect(margin, y, adapter_width, name_height),
+                       name_font, QColor(TEXT) if active else muted_q)
             status = a.get("internet") or a.get("state")
-            p.drawText(int(sx), int(sy + 12), status.title() if status and rate is None else self._fmt_rate(rate))
+            detail = status.title() if status and rate is None else self._fmt_rate(rate)
+            draw_label(detail, QRect(margin, sy, adapter_width, detail_height),
+                       detail_font, accent_q if active else faint_q)
 
         if len(usable) > n_paths:
-            p.setPen(QPen(muted_q, 1))
-            p.drawText(20, h - 12, f"+{len(usable) - n_paths} in the adapter table")
+            draw_label(f"+{len(usable) - n_paths} in the adapter table",
+                       QRect(margin, h - 12 - detail_height, adapter_width, detail_height), detail_font, muted_q)
 
         # Central combiner symbol
         p.setPen(QPen(accent_q if self.total_rate > 0 else border_q, 2))
@@ -679,37 +694,32 @@ class NetworkCombiner(QWidget):
         p.drawLine(int(center_x - 10), int(center_y), int(center_x + 10), int(center_y))
         p.drawLine(int(center_x), int(center_y - 10), int(center_x), int(center_y + 10))
 
-        # Main total throughput readout on right
-        rx = center_x + node_r + 24
-        p.setPen(QPen(muted_q, 1))
-        f = p.font()
-        f.setPointSize(10)
-        p.setFont(f)
-        p.drawText(int(rx), int(center_y - 20), "HTTP DOWNLOAD THROUGHPUT")
-
-        p.setPen(QPen(QColor(TEXT), 1))
-        f = p.font()
-        f.setPointSize(22)
-        f.setBold(True)
-        p.setFont(f)
-        p.drawText(int(rx), int(center_y + 12), self._fmt_rate(self.total_rate))
-
-        # Honest breakdown: torrents are not part of the HTTP total; unattributed traffic is not
-        # assigned to any adapter.
-        f = p.font(); f.setPointSize(9); f.setBold(False); p.setFont(f)
-        p.setPen(QPen(muted_q, 1))
-        sub = f"Torrents: {self._fmt_rate(self.torrent_rate)} (not included)"
+        readout = [
+            ("HTTP DOWNLOAD THROUGHPUT", title_font, muted_q),
+            (self._fmt_rate(self.total_rate), rate_font, QColor(TEXT)),
+            (f"Torrents: {self._fmt_rate(self.torrent_rate)} (not included)", detail_font, muted_q),
+        ]
         if self.unattributed > 0:
-            sub += f"  ·  {self._fmt_rate(self.unattributed)} not attributed to an adapter"
-        p.drawText(int(rx), int(center_y + 32), sub)
+            readout.append((f"Unattributed HTTP: {self._fmt_rate(self.unattributed)}", detail_font, muted_q))
 
-        # Live throughput sparkline chart on far right
-        chart_x = w - 180
+        # Reserve chart space only when all readout lines fit beside it.
+        rx = center_x + node_r + 24
+        readout_width = max(0, w - margin - rx)
         chart_w = 160
-        chart_y = 20
-        chart_h = h - 40
+        chart_x = w - margin - chart_w
+        chart_y = margin
+        chart_h = h - 2 * margin
+        wanted_width = max(QFontMetrics(font).horizontalAdvance(text) for text, font, _ in readout)
+        show_chart = bool(self.history) and readout_width >= wanted_width + chart_w + 16
+        if show_chart:
+            readout_width -= chart_w + 16
+        line_heights = [QFontMetrics(font).height() + 3 for _, font, _ in readout]
+        y = max(0, (h - sum(line_heights)) // 2)
+        for (text, font, color), height in zip(readout, line_heights):
+            draw_label(text, QRect(rx, y, readout_width, min(height - 3, max(0, h - y))), font, color)
+            y += height
 
-        if chart_x > rx + 180 and self.history:
+        if show_chart:
             p.setPen(QPen(border_q, 1))
             p.setBrush(QColor(BG))
             p.drawRoundedRect(chart_x, chart_y, chart_w, chart_h, 8, 8)

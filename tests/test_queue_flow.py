@@ -12,6 +12,7 @@ from test_ui import wait_for
 from PySide6.QtWidgets import QMessageBox
 
 HELD_PRELUDE = 256 * 1024
+RELEASE_TIMEOUT = 60
 
 
 class QueueFixture:
@@ -20,6 +21,7 @@ class QueueFixture:
     def __init__(self):
         self.started = {key: threading.Event() for key in self.KEYS}
         self.release = {key: threading.Event() for key in self.KEYS}
+        self.release_timed_out = threading.Event()
 
     def release_all(self):
         for event in self.release.values():
@@ -65,12 +67,41 @@ class QueueFlowHandler(TN.H):
         except OSError:
             return
         fixture.started[key].set()
-        fixture.release[key].wait()
+        if not fixture.release[key].wait(timeout=RELEASE_TIMEOUT):
+            fixture.release_timed_out.set()
+            self.close_connection = True
+            return
         try:
             for pos in range(HELD_PRELUDE, len(body), 65536):
                 self.wfile.write(body[pos:pos + 65536])
         except OSError:
             pass
+
+
+class QueueFixtureTests(unittest.TestCase):
+    def test_expired_release_wait_is_bounded_and_reported(self):
+        fixture = QueueFixture()
+        release = mock.Mock(spec=threading.Event)
+        release.wait.return_value = False
+        fixture.release["hold"] = release
+        handler = mock.Mock(spec=QueueFlowHandler)
+        handler.headers = {}
+        handler.wfile = mock.Mock()
+        QueueFlowHandler._held_get(handler, fixture, "hold")
+        self.assertTrue(release.wait.call_args.kwargs.get("timeout"))
+        self.assertTrue(fixture.release_timed_out.is_set())
+        self.assertTrue(handler.close_connection)
+
+    def test_job_stop_failure_still_releases_held_handlers(self):
+        test = QueueFlowTests()
+        test.fixture = QueueFixture()
+        job = mock.Mock()
+        job.stop.side_effect = RuntimeError("fixture stop failed")
+        test.win = mock.Mock(jobs={1: job})
+        test._old_simul = 2
+        with self.assertRaisesRegex(RuntimeError, "fixture stop failed"):
+            test.tearDown()
+        self.assertTrue(all(event.is_set() for event in test.fixture.release.values()))
 
 
 class QueueFlowTests(unittest.TestCase):
@@ -89,7 +120,10 @@ class QueueFlowTests(unittest.TestCase):
 
     def setUp(self):
         self.fixture = QueueFixture()
+        self.addCleanup(self._assert_release_did_not_time_out)
         self.srv = Srv(QueueFlowHandler).__enter__()
+        self.addCleanup(self.srv.__exit__, None, None, None)
+        self.addCleanup(self.fixture.release_all)
         self.srv.s.fixture = self.fixture
         reset()
         self.d = tempfile.mkdtemp()
@@ -111,18 +145,21 @@ class QueueFlowTests(unittest.TestCase):
 
     def tearDown(self):
         w = self.win
+        self.fixture.release_all()
         try:
             for job in list(w.jobs.values()):
                 job.stop()
                 job.wait(5)
-            self.fixture.release_all()
             for row in list(w.db.all()):
                 w.db.delete_download(row["id"])
             TN.clear_rows(w)
             w.refresh_history()
         finally:
             w.simul.setValue(self._old_simul)
-            self.srv.__exit__()
+
+    def _assert_release_did_not_time_out(self):
+        self.assertFalse(self.fixture.release_timed_out.is_set(),
+                         f"loopback handler waited {RELEASE_TIMEOUT} seconds for a fixture release")
 
     def status(self, rid):
         return self.win.table.status_of(rid)
@@ -151,7 +188,7 @@ class QueueFlowTests(unittest.TestCase):
                                            and (w.jobs.get(rid_hold) and w.jobs[rid_hold].info.done > 0), 10),
                         "admitted downloads did not transfer fixture bytes")
 
-        rid_wait, wait_path = self.add_queued("wait.bin", "queued")
+        rid_wait, _ = self.add_queued("wait.bin", "queued")
         w._ui_tick()
         self.assertEqual(self.status(rid_wait), "QUEUED")
         self.assertEqual(w.db.get(rid_wait)["status"], "QUEUED")
@@ -171,4 +208,4 @@ class QueueFlowTests(unittest.TestCase):
         self.assertEqual(w.db.counts().get("QUEUED", 0), 0)
         self.assertTrue(wait_for(lambda: w.jobs.get(rid_wait) and w.jobs[rid_wait].info.done > 0, 10),
                         "promoted download did not transfer fixture bytes")
-        self.assertTrue(os.path.exists(wait_path + ".part"), "promoted download should still be in-flight")
+        self.assertEqual(self.status(rid_wait), "DOWNLOADING")

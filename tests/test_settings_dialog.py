@@ -141,13 +141,41 @@ class AppearanceSwatches(unittest.TestCase):
         # event a real platform sends; the handler under test is the dialog's.
         from PySide6.QtCore import QEvent
         from PySide6.QtGui import QFocusEvent
-        accent = theme.ACCENT
         for name, b in self.dlg.accent_buttons.items():
             with self.subTest(accent=name):
+                color = theme.TEXT if b.isChecked() else theme.ACCENT
                 app().sendEvent(b, QFocusEvent(QEvent.Type.FocusIn))
-                self.assertIn(f"border: 3px solid {accent}", b.styleSheet())
+                self.assertIn(f"border: 3px solid {color}", b.styleSheet())
                 app().sendEvent(b, QFocusEvent(QEvent.Type.FocusOut))
-                self.assertNotIn(f"border: 3px solid {accent}", b.styleSheet())
+                self.assertNotIn("border: 3px solid", b.styleSheet())
+
+    def test_checked_and_unchecked_swatches_keep_distinct_focused_rings(self):
+        self.addCleanup(theme.apply_appearance_from_settings, theme.appearance_state())
+        self.dlg.nav.setCurrentRow(page_row("Appearance"))
+        self.dlg.show()
+        self.dlg.activateWindow()
+        checked = self.dlg.accent_buttons["orange"]
+        unchecked = self.dlg.accent_buttons["blue"]
+
+        def focused_state(button):
+            button.setFocus()
+            app().processEvents()
+            self.assertTrue(button.hasFocus())
+            image = button.grab().toImage()
+            return button.styleSheet(), image.pixelColor(round(image.devicePixelRatio()), image.height() // 2)
+
+        for scheme in ("dark", "light"):
+            with self.subTest(scheme=scheme):
+                theme.apply_appearance_from_settings({"theme": scheme, "accent": "orange"})
+                self.dlg._select_accent("orange")
+                checked_style, checked_pixel = focused_state(checked)
+                self.assertTrue(checked.isChecked())
+                unchecked_style, unchecked_pixel = focused_state(unchecked)
+                self.assertFalse(unchecked.isChecked())
+                self.assertIn(f"border: 3px solid {theme.TEXT}", checked_style)
+                self.assertIn(f"border: 3px solid {theme.ACCENT}", unchecked_style)
+                self.assertEqual(checked_pixel, QColor(theme.TEXT))
+                self.assertEqual(unchecked_pixel, QColor(theme.ACCENT))
 
 
 class LargeFontLayout(unittest.TestCase):
@@ -165,6 +193,7 @@ class LargeFontLayout(unittest.TestCase):
         d.show()
         d.resize(QSize(780, 560))               # the historic floor: Qt must clamp up to the content
         a.processEvents(); a.processEvents()
+        self.assertGreater(d.minimumSizeHint().height(), 560, "the fixture must exceed the historic height floor")
         self.assertGreaterEqual(d.height(), d.minimumSizeHint().height() - 1)
         d.nav.setCurrentRow(page_row("Appearance"))
         a.processEvents()

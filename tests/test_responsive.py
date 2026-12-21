@@ -7,6 +7,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QTableWidget
 
 from core.network_monitor import NetworkInfo
@@ -81,6 +82,71 @@ class PageLayouts(unittest.TestCase):
                             hb = t.horizontalScrollBar()
                             problems += [f"{key} table scrolls horizontally by {hb.maximum()} px"] if hb.isVisible() and hb.maximum() > 0 else []
                     self.assertEqual(problems, [])
+
+    def test_combiner_paint_keeps_compact_labels_and_chart_separate(self):
+        widget = self.win.combiner
+        self.win.nav_buttons["networks"].click()
+        self.win.resize(980, 640)
+        previous = widget.font()
+        self.addCleanup(widget.setFont, previous)
+        self.addCleanup(M.apply_theme, TN.APP, M.theme.appearance_state())
+        font = widget.font()
+        font.setPointSizeF(15)
+        widget.setFont(font)
+        adapters = [
+            {"name": "WideWideWideWireless Adapter", "rate": 7.25e9, "state": "ACTIVE"},
+            {"name": "Disconnected Adapter", "rate": None, "state": "DISCONNECTED"},
+            {"name": "Disabled Adapter", "rate": None, "state": "DISABLED", "enabled": False},
+            {"name": "Unmeasured Adapter", "rate": None},
+        ]
+        text_rects, charts = [], []
+
+        class RecordingPainter(QPainter):
+            def drawText(self, *args):
+                metrics = self.fontMetrics()
+                if isinstance(args[0], QRect):
+                    rect, flags, text = args
+                    bounds = metrics.boundingRect(rect, flags, text)
+                else:
+                    x, y, text = args
+                    bounds = metrics.boundingRect(text).translated(x, y)
+                text_rects.append((text, bounds))
+                super().drawText(*args)
+
+            def drawRoundedRect(self, *args):
+                if self.brush().color() == QColor(M.theme.BG):
+                    charts.append(QRect(*args[:4]) if isinstance(args[0], int) else args[0].toRect())
+                super().drawRoundedRect(*args)
+
+        for scheme in ("dark", "light"):
+            with self.subTest(scheme=scheme):
+                M.apply_theme(TN.APP, {"theme": scheme, "reduced_motion": True})
+                TN.APP.processEvents()
+                widget.update_metrics(adapters, 9.25e9, torrent_rate=1.75e9, unattributed=2e9)
+                text_rects.clear()
+                charts.clear()
+                with mock.patch.object(M.theme, "QPainter", RecordingPainter):
+                    image = widget.grab()
+                self.assertFalse(image.isNull())
+                for index, (text, bounds) in enumerate(text_rects):
+                    self.assertTrue(widget.rect().contains(bounds), (text, bounds))
+                    for other, other_bounds in text_rects[index + 1:]:
+                        self.assertFalse(bounds.intersects(other_bounds), (text, other))
+                    for chart in charts:
+                        self.assertFalse(bounds.intersects(chart), (text, chart))
+                self.assertGreaterEqual(len(text_rects), 12)
+                shown = [text for text, _ in text_rects]
+                for label in ("9.25 GB/s", "Torrents: 1.75 GB/s (not included)", "Unattributed HTTP: 2.00 GB/s",
+                              "Disabled", "Disconnected", "—"):
+                    self.assertIn(label, shown)
+                self.assertIn(adapters[0]["name"], widget.accessibleDescription())
+                narrow = M.theme.NetworkCombiner()
+                narrow.resize(460, 210)
+                narrow.update_metrics(adapters, 9.25e9, torrent_rate=1.75e9, unattributed=2e9)
+                charts.clear()
+                with mock.patch.object(M.theme, "QPainter", RecordingPainter):
+                    narrow.grab()
+                self.assertEqual(charts, [], "a narrow combiner must give the readout precedence over the chart")
 
     def test_all_pages_all_sizes_dark(self):
         self.sweep("dark")

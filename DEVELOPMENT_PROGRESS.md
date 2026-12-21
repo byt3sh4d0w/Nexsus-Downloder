@@ -2,6 +2,30 @@
 
 ## Current development checkpoint
 
+### v10.8.0 alpha.3 — N108-09 Settings and combiner integration
+
+- Settings commit `72a225bd` was cherry-picked locally as `04467fe`. Folder
+  validation focuses the failing field on its owning page. The focused checked
+  swatch now keeps the selection color and uses the thicker focus border.
+  The regression captured actual focus styles and drawn border pixels in
+  both themes. The large-font fixture exceeds the original 780×560 floor.
+- The combiner now measures and elides adapter labels in separate rows,
+  reserves distinct HTTP, torrent and unattributed readout lines, and shows a
+  chart only when the measured readout also fits. Its accessible description
+  and metric attribution are preserved.
+- N108-14 bounded the queue fixture's release wait and guarantees that held
+  handlers are released before server shutdown even if job cleanup fails.
+  Fault injection reproduced the missing wait bound and verifies timeout and
+  cleanup behavior. Queue promotion is judged by state, transferred bytes
+  and completion integrity instead of an incidental partial-file name.
+- Python 3.12.16 isolated integration passed 125 tests in 129.175 s. A focused
+  queue and Settings rerun passed 12 tests in 2.724 s. At 980 logical pixels,
+  both themes passed 18 offscreen tests each at 125% and 150%, including
+  combiner paint geometry and narrow-chart omission. The compact combiner
+  test also passed on local Linux Wayland at each scale. Windows and macOS
+  native rendering remain unverified locally. Ruff 0.17.8 and
+  `git diff --check` passed.
+
 ### v10.8.0 alpha.3 — N108-08 queue and progress
 
 - Devin's queue-flow regression was cherry-picked as `fbad9f6`. In the

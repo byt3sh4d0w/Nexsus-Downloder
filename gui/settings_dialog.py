@@ -176,11 +176,10 @@ class SettingsDialog(QDialog):
 
     def _swatch_style(self, b):
         """A solid colored square with a selection ring when checked, a focus ring when focused."""
-        if getattr(self, "_accent_focused", None) is b:
-            return (f"background: {b._swatch}; border: 3px solid {theme.ACCENT}; border-radius: 10px; "
-                    f"min-height: 60px; min-width: 116px;")
-        sel = theme.TEXT if b.isChecked() else theme.BORDER     # TEXT: a ring in the accent colour would vanish against its own fill
-        return (f"background: {b._swatch}; border: 2px solid {sel}; border-radius: 10px; "
+        focused = getattr(self, "_accent_focused", None) is b
+        border_color = theme.TEXT if b.isChecked() else (theme.ACCENT if focused else theme.BORDER)
+        border_width = 3 if focused else 2
+        return (f"background: {b._swatch}; border: {border_width}px solid {border_color}; border-radius: 10px; "
                 f"min-height: 60px; min-width: 116px;")
 
     def _network(self):
