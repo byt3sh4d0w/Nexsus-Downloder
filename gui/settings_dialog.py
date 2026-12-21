@@ -1,7 +1,7 @@
 """Settings: every control reads and writes a real key of settings.json (see main_window.load_settings)."""
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import QEvent, Qt, QSize
 from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSizePolicy, QSpinBox,
                                QStackedWidget, QVBoxLayout, QWidget)
@@ -32,7 +32,8 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
         self.settings = dict(settings)           # edited copy: Cancel/close never touches the live settings
         self.setWindowTitle("Settings")
-        self.setMinimumSize(780, 560)
+        # No fixed setMinimumSize: minimumSizeHint() below floors at 780x560 but grows
+        # with the actual fonts, so a large-font page is never squeezed into overlap.
         root = QVBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
         body = QHBoxLayout(); body.setSpacing(0); root.addLayout(body, 1)
         self.nav = QListWidget(); self.nav.setObjectName("settingsNav"); self.nav.setFixedWidth(160); self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff); self.nav.setIconSize(QSize(18, 18))
@@ -54,6 +55,10 @@ class SettingsDialog(QDialog):
         self.save_btn = QPushButton("Save"); self.save_btn.setObjectName("primaryButton"); self.save_btn.clicked.connect(self.accept_settings); self.save_btn.setDefault(True)
         fl.addWidget(cancel); fl.addWidget(self.save_btn)
         root.addWidget(foot)
+
+    def minimumSizeHint(self):
+        """Historic 780x560 floor, expanded to whatever the current fonts actually need."""
+        return super().minimumSizeHint().expandedTo(QSize(780, 560))
 
     # ---- layout helpers -------------------------------------------------
     def _page(self, widget):
@@ -123,16 +128,18 @@ class SettingsDialog(QDialog):
         w, v = self._section("Appearance")
         self.accent_group = QButtonGroup(self); self.accent_group.setExclusive(True)
         self.accent_buttons = {}
-        grid = QGridLayout(); grid.setColumnStretch(0, 1); grid.setColumnStretch(1, 1)
+        grid = QGridLayout()
+        for col in range(4): grid.setColumnStretch(col, 1)   # both rows share spare width; labels in the last column must not be squeezed to their hint
         for i, (name, hex_color, active) in enumerate(accent_swatches()):
             b = QPushButton(); b.setCheckable(True); b.setChecked(active); b.setFixedWidth(116); b.setMinimumHeight(60)
             b.setAccessibleName(f"{name} accent")
             b._swatch = hex_color
             b._swatch_name = name
             b.setStyleSheet(self._swatch_style(b))
+            b.installEventFilter(self)
             b.clicked.connect(lambda _=False, n=name: self._select_accent(n))
             self.accent_group.addButton(b); self.accent_buttons[name] = b
-            lbl = QLabel(name.capitalize()); lbl.setAccessibleName(f"{name} accent")
+            lbl = QLabel(name.capitalize()); lbl.setBuddy(b)   # visible text names it; the button keeps the accessible name (no duplicate)
             row, col = divmod(i, 2)
             grid.addWidget(b, row, col * 2); grid.addWidget(lbl, row, col * 2 + 1)
         v.addLayout(grid)
@@ -154,8 +161,24 @@ class SettingsDialog(QDialog):
         for b in self.accent_buttons.values():
             b.setStyleSheet(self._swatch_style(b))
 
+    def eventFilter(self, obj, event):
+        # The app stylesheet's :focus border cannot override a swatch's inline border,
+        # so restyle on focus changes: keyboard focus must show on an unchecked swatch.
+        if obj in getattr(self, "accent_buttons", {}).values():
+            if event.type() == QEvent.Type.FocusIn:
+                self._accent_focused = obj
+                obj.setStyleSheet(self._swatch_style(obj))
+            elif event.type() == QEvent.Type.FocusOut:
+                if getattr(self, "_accent_focused", None) is obj:
+                    self._accent_focused = None
+                obj.setStyleSheet(self._swatch_style(obj))
+        return super().eventFilter(obj, event)
+
     def _swatch_style(self, b):
-        """A solid colored square with a selection ring when checked."""
+        """A solid colored square with a selection ring when checked, a focus ring when focused."""
+        if getattr(self, "_accent_focused", None) is b:
+            return (f"background: {b._swatch}; border: 3px solid {theme.ACCENT}; border-radius: 10px; "
+                    f"min-height: 60px; min-width: 116px;")
         sel = theme.TEXT if b.isChecked() else theme.BORDER     # TEXT: a ring in the accent colour would vanish against its own fill
         return (f"background: {b._swatch}; border: 2px solid {sel}; border-radius: 10px; "
                 f"min-height: 60px; min-width: 116px;")
@@ -239,11 +262,20 @@ class SettingsDialog(QDialog):
         return str(p)
 
     def accept_settings(self):
-        try:
-            download_dir = self._check_dir(self.dl_dir, "Default download folder")
-            torrent_dir = self._check_dir(self.torrent_dir, "Torrent download folder")
-        except ValueError as exc:
-            self.error.setText(str(exc)); self.nav.setCurrentRow(0 if "Default" in str(exc) else 3); return
+        # Route by which field failed (structured below), never by parsing the error
+        # text: the page comes from PAGES, so the row stays right if pages are reordered.
+        dir_fields = (("download_dir", self.dl_dir, "Default download folder", "General"),
+                      ("torrent_dir", self.torrent_dir, "Torrent download folder", "Torrents"))
+        checked = {}
+        for key, widget, label, page in dir_fields:
+            try:
+                checked[key] = self._check_dir(widget, label)
+            except ValueError as exc:
+                self.error.setText(str(exc))
+                self.nav.setCurrentRow([name for name, _ in PAGES].index(page))
+                widget.edit.setFocus()
+                return
+        download_dir, torrent_dir = checked["download_dir"], checked["torrent_dir"]
         simul, conns = self.simultaneous.value(), self.connections.value()
         if simul * conns > MAX_TOTAL_WORKERS:
             conns = max(1, MAX_TOTAL_WORKERS // simul); self.connections.setValue(conns)
