@@ -2,6 +2,46 @@
 
 ## Current development checkpoint
 
+### v10.8.0 beta.1 — N108-11 GUI animation
+
+- Review findings RM-1, RM-2 and RM-3 were reproduced against alpha.3 before
+  source edits. Five focused tests cover idle and visible torrent progress,
+  clipping and scrolling, both motion preferences, concurrent row growth,
+  and the combiner's immediate response to preference changes. The initial
+  four tests reproduced seven failing assertions.
+- The focused beta.1 integration rerun passed 70 tests in 45.929 s with zero skips. The first broader run reported a queue-promotion timeout. The rerun included the queue fixture and did not reproduce it.
+- The 40 ms torrent timer runs only when a visible downloading bar has
+  enough fill to animate. Visibility, scroll position, row removal, progress
+  and appearance changes resync it. Reduced motion also suppresses shimmer,
+  skips new download-row growth, settles in-flight growth and resyncs the
+  Networks combiner without waiting for metrics.
+- Matched beta.1 trials used the same Arch Linux, Python 3.12.16, Qt 6.12.1
+  offscreen backend, temporary profiles, empty adapter fixture and capped
+  8 MB loopback workload as alpha.1. Five trials per workload and revision.
+  The repeating 50 ms diagnostic callbacks were timed separately with Qt
+  thread CPU accounting. Driver CPU was 0.0059–0.0078 s per five trials.
+
+| Metric, median [min–max] | Idle before | Idle after | Active before | Active after |
+|---|---:|---:|---:|---:|
+| 40 ms progress callbacks | 99 [97–101] | 0 [0–0] | 101 [101–102] | 0 [0–0] |
+| Harness entry to first callback, ms | 365.0 [354.9–395.6] | 352.8 [351.2–368.4] | 373.1 [366.5–388.0] | 372.2 [365.7–397.8] |
+| Process CPU, % of one core | 2.22 [2.13–2.47] | 1.42 [1.32–1.48] | 15.19 [11.43–16.37] | 15.53 [14.96–15.74] |
+| CPU less measured diagnostic callbacks, % of one core | 1.71 [1.62–1.90] | 0.99 [0.92–1.07] | 14.48 [10.92–15.65] | 14.89 [14.37–15.08] |
+| End RSS, MiB | 128.97 [128.87–129.01] | 128.99 [128.86–129.14] | 145.37 [145.26–145.47] | 145.27 [145.22–145.34] |
+| 50 ms heartbeat p95, ms | 50.66 [50.42–51.94] | 50.66 [50.60–52.53] | 50.94 [50.84–52.04] | 51.17 [50.85–53.08] |
+| Sampled process threads, overall range | 6 | 6 | 7–24 | 7–24 |
+| Fixture payload rate, MB/s | — | — | 1.976 [1.957–1.983] | 1.964 [1.953–1.979] |
+
+All ten active payloads matched SHA-256. Active process CPU includes the
+in-process fixture server. The 1 s update and 2 s scan callbacks retained
+their intervals. The sample establishes reduced idle work. Cold startup,
+native frame latency, active torrent throughput and physical adapter rates
+remain unmeasured. Startup, RSS and active samples supplied no independent
+optimization target. Private harness and raw results:
+`/tmp/n108-beta1.BraQn9rR/gui_baseline.py` and sibling `before-*.txt` /
+`after-*.txt`. Run the harness from the checkout as `python gui_baseline.py
+idle 5` and `python gui_baseline.py active 5` using the absolute harness path.
+
 ### v10.8.0 alpha.3 — N108-09 Settings and combiner integration
 
 - Settings commit `72a225bd` was cherry-picked locally as `04467fe`. Folder
@@ -25,6 +65,12 @@
   test also passed on local Linux Wayland at each scale. Windows and macOS
   native rendering remain unverified locally. Ruff 0.17.8 and
   `git diff --check` passed.
+- Antigravity N108-16 and Kiro N108-17 reviewed the immutable
+  `04467fe46f01e33a05bc14410c3d9e0d89b22d97..46261df10bed23159bb2f87322171e4fa2f521ad`
+  range independently, using the integration test evidence. Both reported no
+  actionable issues in swatch focus/selection, combiner geometry and
+  accessible data, or bounded queue-fixture cleanup. This review applies to
+  that alpha.3 range. Beta and final integration reviews remain open.
 
 ### v10.8.0 alpha.3 — N108-08 queue and progress
 

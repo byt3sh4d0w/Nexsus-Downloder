@@ -193,6 +193,7 @@ class DownloadTable(QTableWidget):
         self.pressed_btn = None
         self._items = {}                     # rid -> {col: item}
         self._anim_items = {}                # rid -> progress item still easing
+        self._row_growth = set()
         self.setHorizontalHeaderLabels(HEADERS)
         self.setItemDelegate(DownloadDelegate(self))
         # --- strictly read-only -------------------------------------------------
@@ -337,7 +338,10 @@ class DownloadTable(QTableWidget):
         items[C_ID].setData(R_RID, int(rid)); items[C_ID].setData(R_SORT, int(rid))
         self._items[int(rid)] = items
         if animate and self.isVisible():
-            self._grow(items[C_ID])
+            if theme.is_reduced_motion():
+                self.setRowHeight(row, self.row_height())
+            else:
+                self._grow(items[C_ID])
         return row
 
     def row_height(self):
@@ -354,13 +358,19 @@ class DownloadTable(QTableWidget):
             except RuntimeError:
                 pass
         def done():
+            self._row_growth.discard(anim)
             try:
                 if self.row(ref_item) >= 0: self.setRowHeight(self.row(ref_item), full)
             except RuntimeError:                  # row was removed while it was still growing
                 pass
         anim.valueChanged.connect(step)
         anim.finished.connect(done)
-        self._grow_anim = anim; anim.start()
+        self._row_growth.add(anim)
+        anim.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def finish_row_growth(self):
+        for animation in tuple(self._row_growth):
+            animation.setCurrentTime(animation.duration())
 
     def forget(self, rid):
         items = self._items.pop(int(rid), None)

@@ -7,12 +7,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolate  # noqa: F401,E402  (keeps tests out of the real ~/NexusDownloader; must stay first)
-from PySide6.QtCore import QAbstractAnimation
+from PySide6.QtCore import QAbstractAnimation, QVariantAnimation
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QApplication, QDialog
 
+from core.torrent import TorrentInfo
 from gui import main_window as mw, theme
 from gui.download_table import C_PROG, R_SHOWN, DownloadTable
+from gui.torrent_page import C_PROG as TORRENT_PROGRESS
 
 
 MOTION_ON = {"reduced_motion": False, "animation_enabled": True}
@@ -329,6 +331,130 @@ class LiveWindow(Restore):
                 mw.apply_theme(app_, settings)
                 self.assertEqual(progress.data(R_SHOWN), 80.0)
                 self.assertFalse(table._anim.isActive())
+
+    def update_torrent_progress(self, key, status, progress):
+        with mock.patch.object(self.win, "torrent_manager", mock.Mock(meta={})):
+            self.win._torrent_refresh_row(key, TorrentInfo(state=status, progress=progress))
+        table = self.win.torrent_table
+        return table.cellWidget(table.row_of(key), TORRENT_PROGRESS)
+
+    def test_torrent_progress_timer_tracks_visible_work_and_motion(self):
+        w = self.win
+        self.addCleanup(w.tabs.setCurrentIndex, w.tabs.currentIndex())
+        self.addCleanup(mw.apply_theme, app(), theme.appearance_state())
+        self.addCleanup(w._remove_torrent_row, "motion-fixture")
+        mw.apply_theme(app(), MOTION_ON)
+        w.nav_buttons["downloads"].click()
+        self.assertFalse(w.progress_timer.isActive(), "idle window must never run the torrent progress timer")
+        bar = self.update_torrent_progress("motion-fixture", "DOWNLOADING", 45)
+        self.assertFalse(w.progress_timer.isActive(), "a hidden torrent row must not animate")
+        w.nav_buttons["torrents"].click()
+        app().processEvents()
+        self.assertTrue(w.progress_timer.isActive())
+        w.progress_timer.timeout.emit()
+        self.assertGreater(bar.phase, 0)
+        self.update_torrent_progress("motion-fixture", "PAUSED", 45)
+        self.assertFalse(w.progress_timer.isActive())
+        self.update_torrent_progress("motion-fixture", "DOWNLOADING", 0)
+        self.assertFalse(w.progress_timer.isActive(), "an empty bar has no visible shimmer")
+        self.update_torrent_progress("motion-fixture", "DOWNLOADING", 45)
+        self.assertTrue(w.progress_timer.isActive())
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(app(), settings)
+                self.assertFalse(w.progress_timer.isActive())
+                phase = bar.phase
+                bar.advance()
+                self.assertEqual(bar.phase, phase)
+                mw.apply_theme(app(), MOTION_ON)
+                self.assertTrue(w.progress_timer.isActive())
+        w.nav_buttons["downloads"].click()
+        self.assertFalse(w.progress_timer.isActive())
+        w.nav_buttons["torrents"].click()
+        app().processEvents()
+        self.assertTrue(w.progress_timer.isActive())
+        w._remove_torrent_row("motion-fixture")
+        self.assertFalse(w.progress_timer.isActive())
+
+    def test_torrent_shimmer_does_not_advance_with_motion_disabled(self):
+        self.addCleanup(mw.apply_theme, app(), theme.appearance_state())
+        bar = mw.FlowProgressBar()
+        self.addCleanup(bar.close)
+        bar.set_progress(50, "DOWNLOADING")
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(app(), MOTION_ON | settings)
+                phase = bar.phase
+                bar.advance()
+                self.assertEqual(bar.phase, phase)
+
+    def test_torrent_progress_timer_tracks_viewport_scrolling(self):
+        w = self.win
+        table = w.torrent_table
+        self.addCleanup(w.tabs.setCurrentIndex, w.tabs.currentIndex())
+        self.addCleanup(mw.apply_theme, app(), theme.appearance_state())
+        self.addCleanup(w._remove_torrent_row, "scroll-fixture")
+        mw.apply_theme(app(), MOTION_ON)
+        w.nav_buttons["torrents"].click()
+        first_placeholder = table.rowCount()
+        for _ in range(30):
+            table.insertRow(table.rowCount())
+            self.addCleanup(table.removeRow, first_placeholder)
+        self.update_torrent_progress("scroll-fixture", "DOWNLOADING", 45)
+        table.scrollToTop()
+        app().processEvents()
+        self.assertFalse(w.progress_timer.isActive())
+        table.scrollToBottom()
+        app().processEvents()
+        self.assertTrue(w.progress_timer.isActive())
+        table.scrollToTop()
+        app().processEvents()
+        self.assertFalse(w.progress_timer.isActive())
+
+    def test_reduced_motion_finishes_row_growth_and_skips_new_growth(self):
+        w = self.win
+        self.addCleanup(mw.apply_theme, app(), theme.appearance_state())
+        w.nav_buttons["downloads"].click()
+        table = w.table
+        stack = w.dl_stack
+        self.addCleanup(stack.setCurrentWidget, stack.currentWidget())
+        stack.setCurrentWidget(table)
+        for index, settings in enumerate(MOTION_OFF):
+            with self.subTest(settings=settings):
+                mw.apply_theme(app(), MOTION_ON)
+                first, second, new = (-30 - index * 3 - offset for offset in range(3))
+                for rid in (first, second, new):
+                    self.addCleanup(w._drop_row_ui, rid)
+                for rid in (first, second):
+                    table.add_download(rid)
+                running = [animation for animation in table.findChildren(QVariantAnimation)
+                           if animation.state() == QAbstractAnimation.State.Running]
+                self.assertEqual(len(running), 2)
+                for animation in running:
+                    animation.setCurrentTime(25)
+                self.assertLess(table.rowHeight(table.row_of(first)), table.row_height())
+                mw.apply_theme(app(), settings)
+                table.add_download(new)
+                self.assertEqual([table.rowHeight(table.row_of(rid)) for rid in (first, second, new)],
+                                 [table.row_height()] * 3)
+                self.assertFalse(any(animation.state() == QAbstractAnimation.State.Running
+                                     for animation in table.findChildren(QVariantAnimation)))
+
+    def test_combiner_timer_resyncs_on_live_motion_changes(self):
+        w = self.win
+        self.addCleanup(w.tabs.setCurrentIndex, w.tabs.currentIndex())
+        self.addCleanup(mw.apply_theme, app(), theme.appearance_state())
+        self.addCleanup(w.combiner.update_metrics, [], 0)
+        w.nav_buttons["networks"].click()
+        mw.apply_theme(app(), MOTION_ON)
+        w.combiner.update_metrics([{"name": "Fixture", "rate": 2e6, "state": "ACTIVE"}], 2e6)
+        self.assertTrue(w.combiner.timer.isActive())
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(app(), settings)
+                self.assertFalse(w.combiner.timer.isActive())
+                mw.apply_theme(app(), MOTION_ON)
+                self.assertTrue(w.combiner.timer.isActive())
 
 
 class AccentFollowers(unittest.TestCase):
