@@ -2,6 +2,33 @@
 
 ## Current development checkpoint
 
+### v10.8.0 alpha.3 — N108-08 queue and progress
+
+- Devin's queue-flow regression was cherry-picked as `fbad9f6`. In the
+  existing Python 3.12.16 environment with isolated offscreen Qt and loopback,
+  `python -m unittest -v tests.test_queue_flow` passed in 2.736 s. The third
+  row stays queued at a two-download cap, then starts after a held transfer
+  completes and its payload matches SHA-256.
+- A download with no known total displays **Unknown** in Progress. A reported
+  total restores the percentage, and completed rows show 100% even for an
+  empty file. The visible text is also carried by the table item. Unknown values
+  sort below numeric progress in ascending order.
+- Menu and Shift+F10 open the existing actions menu at the current visible
+  row without changing selection. Enter and Delete retain their existing
+  actions. The focused cell gets a theme-aware outline in both themes.
+- Three GUI regressions reproduced four failing assertions before the changes.
+  Offscreen tests verify menu activation, focus pixels, long-name behavior,
+  compact columns and progress state changes. They exercise rendered Qt
+  behavior with fixture snapshots. Native keyboard delivery, assistive
+  technology and screen-reader announcements remain unmeasured.
+- With the same isolated setup, the alpha.1 GUI command plus
+  `tests.test_queue_flow` passed 72 tests in 63.831 s. The regression,
+  integrity, distribution and collection command passed 92 tests in
+  80.410 s. Both runs had zero skips. An early keyboard test stalled in a
+  real popup. The revised test drives the popup with Enter and closes it from
+  a Qt callback. The stalled test was stopped by verified PID. Performance
+  dashboard validation and `git diff --check` passed.
+
 ### v10.8.0 alpha.2 — N108-03 reduced motion
 
 - Download progress and dialog fades now use the same motion policy as the

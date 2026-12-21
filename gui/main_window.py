@@ -640,7 +640,7 @@ class MainWindow(QMainWindow):
         status = data.get("status", "QUEUED") if restored else "QUEUED"
         added = data.get("created") or datetime.now().isoformat(timespec="seconds")
         size = int(data.get("size", 0) or 0); done = int(data.get("downloaded", 0) or 0)
-        pct = (done * 100.0 / size) if size else 0.0
+        pct = (done * 100.0 / size) if size else None
         if status == "COMPLETED":
             pct = 100.0
         duration = float(data.get("duration", 0) or 0)
@@ -880,7 +880,7 @@ class MainWindow(QMainWindow):
         r = self._row_for_rid(rid)
         if r is not None:
             prev = self.table.status_of(rid)
-            pct = 100.0 if info.status == "COMPLETED" else ((info.done * 100.0 / info.total) if info.total else 0.0)
+            pct = 100.0 if info.status == "COMPLETED" else (info.done * 100.0 / info.total if info.total else None)
             err = info.status in ("ERROR", "RETRYING") and bool(info.error)
             self.table.set_fields(
                 rid, size_text=self._size_text(info.done, info.total, info.status), size_sort=info.total,

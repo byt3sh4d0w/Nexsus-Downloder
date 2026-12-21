@@ -9,11 +9,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_nexus as TN                                   # sets HOME + QApplication first
 from test_nexus import MODE, BLOB, BLOB_SHA, Srv, reset, sha, pump
 
-from PySide6.QtCore import Qt, QPoint
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QTimer, Qt, QPoint
+from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractItemView, QLineEdit, QMessageBox, QApplication
 
+from core.downloader import DownloadInfo
 from gui.download_table import C_ID, C_NAME, C_STATUS, C_ACT, C_PROG, C_SIZE, C_SPEED, HEADERS, row_actions
 from gui import theme
 
@@ -277,6 +278,110 @@ class UiTests(unittest.TestCase):
         self.assertTrue(os.path.exists(path3)); self.assertIsNotNone(w.db.get(rid3), "declined confirmation must delete nothing")
 
     # -- 5. layout / animation / responsiveness ---------------------------------------
+    def test_progress_displays_unknown_total_and_tracks_later_updates(self):
+        rid, _ = self.add("stream.bin", "DOWNLOADING")
+        table = self.win.table
+
+        def progress():
+            return table.item(table.row_of(rid), C_PROG).text()
+
+        self.assertEqual(progress(), "Unknown")
+        for status, total, done, label in (
+            ("DOWNLOADING", 100, 24, "24%"),
+            ("RETRYING", 0, 24, "Unknown"),
+            ("PAUSED", 100, 24, "24%"),
+            ("COMPLETED", 0, 0, "100%"),
+        ):
+            with self.subTest(status=status):
+                self.win.update_job(rid, DownloadInfo(total=total, done=done, status=status))
+                self.assertEqual(progress(), label)
+                self.assertEqual(self.status(rid), status)
+
+    def test_keyboard_opens_existing_actions_for_current_row(self):
+        self.add("other.bin", "PAUSED")
+        rid, _ = self.add("selected.bin", "PAUSED")
+        table = self.win.table
+        table.setCurrentCell(table.row_of(rid), C_NAME)
+        table.setFocus()
+        selections = table.selected_rids()
+        anchors = []
+
+        def record_anchor(row_id, point):
+            expected = table.viewport().mapToGlobal(self.cell_rect(rid, C_ACT).bottomLeft())
+            anchors.append((row_id, point == expected))
+
+        table.contextRequested.connect(record_anchor)
+        self.addCleanup(table.contextRequested.disconnect, record_anchor)
+        build = self.win._build_more_menu
+
+        def build_menu(row_id):
+            menu = build(row_id)
+
+            def choose_details():
+                try:
+                    menu.setActiveAction(menu._acts["details"])
+                    QTest.keyClick(menu, Qt.Key.Key_Return)
+                finally:
+                    menu.close()
+
+            menu.aboutToShow.connect(lambda: QTimer.singleShot(0, choose_details))
+            return menu
+
+        with mock.patch.object(self.win, "_build_more_menu", side_effect=build_menu), \
+                mock.patch.object(self.win, "show_details") as details:
+            for key, modifiers in ((Qt.Key.Key_Menu, Qt.KeyboardModifier.NoModifier),
+                                   (Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier)):
+                QTest.keyClick(table, key, modifiers)
+                pump(0.05)
+            self.assertEqual(details.call_args_list, [mock.call(rid), mock.call(rid)])
+        self.assertEqual(table.selected_rids(), selections)
+        self.assertEqual(anchors, [(rid, True)] * 2)
+
+    def test_current_cell_has_focus_outline_in_both_themes(self):
+        name = "long-descriptive-filename-" * 10 + ".bin"
+        rid, _ = self.add(name, "PAUSED")
+        w, t = self.win, self.win.table
+        app = QApplication.instance()
+        self.addCleanup(TN.M.apply_theme, app, theme.appearance_state())
+        self.addCleanup(w.resize, w.size())
+        w.resize(980, 640)
+        w.activateWindow()
+        t.setCurrentCell(t.row_of(rid), C_NAME)
+        for scheme in ("dark", "light"):
+            with self.subTest(scheme=scheme):
+                TN.M.apply_theme(app, {"theme": scheme})
+                t.setFocus()
+                pump(0.05)
+                self.assertTrue(t.hasFocus())
+                rect = self.cell_rect(rid, C_NAME)
+                point = rect.topLeft() + QPoint(2, 2)
+                image = t.viewport().grab().toImage()
+                pixel = point * image.devicePixelRatio()
+                focused = image.pixelColor(pixel)
+                w.search.setFocus()
+                pump(0.05)
+                unfocused = t.viewport().grab().toImage().pixelColor(pixel)
+                self.assertEqual(focused, QColor(theme.TEXT))
+                self.assertNotEqual(focused, unfocused)
+                self.assertEqual(t.item(t.row_of(rid), C_NAME).text(), name)
+                self.assertGreaterEqual(t.columnWidth(C_PROG) - 20, QFontMetrics(t.font()).horizontalAdvance("Unknown"))
+
+    def test_enter_and_delete_keep_their_existing_actions(self):
+        rid, _ = self.add("completed.bin", "COMPLETED")
+        w, t = self.win, self.win.table
+        w.activateWindow()
+        t.setCurrentCell(t.row_of(rid), C_NAME)
+        t.setFocus()
+        pump(0.05)
+        with mock.patch.object(w, "open_file") as open_file:
+            QTest.keyClick(t, Qt.Key.Key_Return)
+            open_file.assert_called_once_with(rid)
+        with mock.patch.dict(w.settings, {"confirm_delete": False, "delete_action": "remove_only"}):
+            QTest.keyClick(t, Qt.Key.Key_Delete)
+            pump(0.05)
+        self.assertIsNone(t.row_of(rid))
+        self.assertIsNone(w.db.get(rid))
+
     def test_resize_hides_secondary_columns_and_scales_rows(self):
         w = self.win
         from gui.download_table import C_ADDED, C_ELAPSED, C_ETA, DownloadTable
