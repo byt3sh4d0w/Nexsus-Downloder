@@ -2,6 +2,61 @@
 
 ## Current development checkpoint
 
+### v10.8.0 beta.2 candidate — N108-18 final integration
+
+- Codex reached its usage limit during beta.2 integration; primary worker
+  handover passed to OpenCode (Muse Ember 1.1 Free) on branch
+  `opencode/v10.8.0-local` from exact clean `27832fb`. The earlier Settings
+  branch/commit (`72a225b`, cherry-picked upstream as `04467fe`) and the
+  Codex worktree are preserved untouched. No remote changes, tags, archives
+  or releases were made.
+- The two full-discovery failures open at `27832fb` were root-caused in
+  exact top-level discovery order (dotted `tests.` invocation can import a
+  second `test_nexus` module instance and is not the discovery mode):
+  1. *Queue:* `closeEvent` never stopped the 1s UI/net timers and `_ui_tick`
+     had no shutdown guard, so a closed second MainWindow sharing the DB
+     (restart-simulation `win2` in `GuiTests.test12`) autostarted queued rows
+     on the dead window while the live window's table never showed
+     DOWNLOADING. Fixed in `f276962` (stop timers on close + `_ui_tick`
+     guard) with a `GuiTests` regression; leaked modal `ConflictDialog`s in
+     `test_torrent_flow` and the dual-instance import in
+     `test_security_fixes` were also cleaned up there.
+  2. *Delete:* `NewDownloadDialog.__init__` scheduled
+     `QTimer.singleShot(0, _bring_to_front)` and `_bring_to_front` called
+     `showNormal()` unconditionally, so a dialog constructed only for
+     inspection popped up ApplicationModal on the next tick and blocked the
+     main window's Delete `QShortcut` (focus/selection healthy, dispatch
+     never reached `delete_selected`; Enter still worked via direct
+     `keyPressEvent`). Fixed in follow-up `9c91380` by guarding
+     `_bring_to_front` on visibility, with a `ConnectionSettings`
+     regression. No timeouts were increased and no assertions weakened.
+- Evidence on the fixed tree (Python 3.12.16 `.venv312`, isolated HOME/XDG,
+  `QT_QPA_PLATFORM=offscreen`, loopback fixtures):
+  `f276962`: discovery 367 tests, 1 failure (Delete, above).
+  `9c91380`: discovery **368 tests OK in 458.165 s, zero skips**; Ruff
+  0.17.8 (private `/tmp` wheel, SHA-256 verified against PyPI metadata)
+  `ruff check .` clean; packaging smoke from source passed (window/icon,
+  libtorrent init, cert store, adapters, theme persistence, SQLite,
+  loopback HTTP fixture and torrent transfer; the HTTPS fixture directory
+  was not supplied for this run, so `https_loopback` is inherited from the
+  beta.2 smoke at `27832fb`, not re-earned here). `git diff --check` clean.
+- Reviews: `f276962` was reviewed cleanly by Antigravity (N108-21) and a
+  fresh Claude session (N108-24). The `9c91380` delta has two reviews in
+  progress; **the candidate is not RC-verified until those return clean**.
+  No final source archives until then.
+- Evidence-loss limits: the beta.1 harness/raw samples under
+  `/tmp/n108-beta1.BraQn9rR` and Codex's temporary Ruff were unavailable
+  after resumption; the beta.1 matched before/after summary below is
+  carried forward from the recorded checkpoint text (see
+  `PERFORMANCE_BENCHMARK.md`), and Ruff 0.17.8 was restored only into a
+  private `/tmp` directory from the official PyPI wheel (hash-verified, no
+  environment or dependency changes).
+- Inherited gates unchanged: Qt corresponding source, AppImage static
+  sources, Windows CRT redistribution rights, CPython embedded-dependency
+  audit, macOS libtorrent OpenSSL advisories, signing/notarization — see
+  `docs/PACKAGING.md`. Physical adapter/throughput and Windows/macOS
+  native rendering remain unverified locally.
+
 ### v10.8.0 beta.2 — N108-15 local candidate
 
 - App and Arch recipe metadata identify 10.8.0. The README and changelog mark

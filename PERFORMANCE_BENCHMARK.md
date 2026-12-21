@@ -552,3 +552,42 @@ re-signed macOS copies. The Windows inventory has 67 records (10 Visual C++
 platform-runtime files; the 43 system CRT copies are excluded) and every platform
 inventory has zero unresolved files. The packaging lock ran 330 tests plus 9
 responsive-layout tests; the hosted matrix passed the same suites.
+
+## v10.8.0 beta.1 GUI animation, carried into beta.2 (matched before/after)
+
+The beta.1 change runs the 40 ms torrent-progress timer only while a
+visible downloading bar has enough fill to animate, and makes
+reduced-motion settle pending progress and dialog fades immediately.
+Matched trials used the same Arch Linux x86_64 host, Python 3.12.16,
+Qt 6.12.1 offscreen backend, temporary profiles, empty adapter fixture
+and capped 8 MB loopback workload as alpha.1; five serial trials per
+workload and revision. Values are median [minimum–maximum].
+
+| Metric | Idle before | Idle after | Active before | Active after |
+|---|---:|---:|---:|---:|
+| 40 ms progress callbacks | 99 [97–101] | 0 [0–0] | 101 [101–102] | 0 [0–0] |
+| Harness entry to first callback, ms | 365.0 [354.9–395.6] | 352.8 [351.2–368.4] | 373.1 [366.5–388.0] | 372.2 [365.7–397.8] |
+| Process CPU, % of one core | 2.22 [2.13–2.47] | 1.42 [1.32–1.48] | 15.19 [11.43–16.37] | 15.53 [14.96–15.74] |
+| CPU less measured diagnostic callbacks, % of one core | 1.71 [1.62–1.90] | 0.99 [0.92–1.07] | 14.48 [10.92–15.65] | 14.89 [14.37–15.08] |
+| End RSS, MiB | 128.97 [128.87–129.01] | 128.99 [128.86–129.14] | 145.37 [145.26–145.47] | 145.27 [145.22–145.34] |
+| 50 ms heartbeat p95, ms | 50.66 [50.42–51.94] | 50.66 [50.60–52.53] | 50.94 [50.84–52.04] | 51.17 [50.85–53.08] |
+| Sampled process threads, overall range | 6 | 6 | 7–24 | 7–24 |
+| Fixture payload rate, MB/s | — | — | 1.976 [1.957–1.983] | 1.964 [1.953–1.979] |
+
+All ten active payloads matched SHA-256; active CPU includes the
+in-process fixture server. The repeating 40 ms callbacks (99–102 per
+~4 s sample) drop to zero in both workloads, and idle process CPU falls
+from 2.22% to 1.42% of one core (0.99% excluding the measured diagnostic
+callbacks); startup latency, RSS and active throughput are unchanged
+within noise, so no further optimization target was taken from this
+sample. Cold startup, native frame latency, active torrent throughput
+and physical adapter rates remain unmeasured.
+
+The beta.2 integration fixes (`f276962`, `9c91380`) do not alter these
+measured paths: timers now stop only when a window closes, and the
+download dialog's bring-to-front now no-ops only while it is hidden.
+The original beta.1 harness and raw samples lived under
+`/tmp/n108-beta1.BraQn9rR` and were unavailable after the Codex
+allowance resumption; the table above is carried forward verbatim from
+the recorded checkpoint summary in `DEVELOPMENT_PROGRESS.md` rather
+than re-measured, and should be treated as beta.1 evidence.

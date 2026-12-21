@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version number
 - Keep download, torrent and network animations responsive to reduced-motion settings. Run torrent progress animation only while it is visible and needed.
 - Route Settings validation to the affected field and preserve both focus and selection on accent swatches.
 - Fit NetworkCombiner labels and metrics at compact widths and reserve chart space only when it fits.
+- Stop a closed window's timers so it cannot autostart queued downloads, and keep a never-shown New Download dialog from appearing modally and blocking the window's Delete shortcut.
 
 ## [10.7.0] — Release and packaging verification
 

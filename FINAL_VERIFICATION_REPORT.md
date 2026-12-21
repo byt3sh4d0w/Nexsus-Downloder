@@ -202,3 +202,51 @@ The instrumented Windows run found incomplete magnet payloads at the first appar
 Quickdraw and Pull Shark were visible on the public profile during
 publication verification. YOLO remains unverified.
 [Public profile](https://github.com/byt3sh4d0w?tab=achievements)
+
+## v10.8.0 beta.2 candidate verification (N108-18)
+
+Local candidate on branch `opencode/v10.8.0-local` (from clean `27832fb`;
+Codex allowance handover to OpenCode primary worker). Not a release: no
+tags, archives or publishing; the `9c91380` delta reviews were still in
+progress at recording time, so this is candidate evidence, not RC sign-off.
+
+- **Fixes landed first, docs after (traceable test-before-docs):**
+  `f276962` stops MainWindow timers on close and guards `_ui_tick` when
+  shutting down (a closed second window sharing the DB was autostarting
+  queued rows on the dead window), closes leaked modal `ConflictDialog`s
+  in tests, and removes a dual `test_nexus` module-instance import.
+  `9c91380` guards `NewDownloadDialog._bring_to_front` on visibility (a
+  never-shown dialog previously popped up ApplicationModal via the ctor's
+  0 ms timer and blocked the main window's Delete shortcut), plus a
+  regression test for each.
+- **Full discovery, exact top-level order** (`python -m unittest discover
+  -s tests`, Python 3.12.16 `.venv312`, fresh isolated HOME/XDG,
+  `QT_QPA_PLATFORM=offscreen`, loopback fixtures, zero skips):
+  `f276962` → 367 ran in 453.870 s, **1 failure** (Delete; queue fixed).
+  `9c91380` → **368 ran in 458.165 s, OK**. No timeouts were increased and
+  no assertions weakened; the predecessor combinations above were
+  reproduced failing before the fixes and passing after, in top-level
+  import mode (dotted `tests.` invocation is a different, dual-instance
+  mode and was not used for the verdict).
+- **Lint:** Ruff 0.17.8 from the official PyPI wheel (SHA-256
+  `c7bd5eca…824`, verified against PyPI metadata; restored only into a
+  private `/tmp` directory — no environment/dependency changes):
+  `ruff check .` → All checks passed. `git diff --check` clean.
+- **Smoke (from source, final tree):** `distribution.smoke.run_smoke`
+  passed — GUI window/icon, libtorrent init, image decode, cert store,
+  adapter enumeration, Networks page, theme persistence, SQLite history
+  reconnection, loopback HTTP fixture (0.52 s) and torrent loopback. The
+  HTTPS fixture directory was not supplied for this run; trusted/untrusted
+  HTTPS evidence remains the beta.2 smoke at `27832fb`.
+- **Dependencies:** `uv pip check` clean for the 15 installed packages;
+  pip-audit 2.10.1 reported no known advisories for the installed set and
+  the hash-locked build set (native libraries out of scope). Inherited
+  packaging gates (Qt corresponding source, AppImage static sources,
+  Windows CRT rights, CPython embedded audit, macOS libtorrent OpenSSL,
+  signing) are unchanged and remain publication blockers.
+- **Evidence limits:** beta.1 harness/raw samples and Codex's temporary
+  Ruff binary under `/tmp` were unavailable after resumption; the matched
+  before/after performance summary is carried forward in
+  `PERFORMANCE_BENCHMARK.md` from the recorded checkpoint. Windows/macOS
+  native rendering, physical adapters and screen-reader behaviour remain
+  unverified locally.
