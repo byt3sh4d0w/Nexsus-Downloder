@@ -398,7 +398,10 @@ class DownloadTable(QTableWidget):
             return
         pct = max(0.0, min(100.0, float(pct)))
         it.setData(R_PCT, pct); it.setData(R_SORT, pct)
-        if snap or it.data(R_SHOWN) is None or not self.isVisible():
+        if snap or theme.is_reduced_motion() or it.data(R_SHOWN) is None or not self.isVisible():
+            self._anim_items.pop(int(rid), None)
+            if not self._anim_items:
+                self._anim.stop()
             it.setData(R_SHOWN, pct)
         elif abs((it.data(R_SHOWN) or 0.0) - pct) > 0.05:
             self._anim_items[int(rid)] = it
@@ -406,7 +409,20 @@ class DownloadTable(QTableWidget):
                 self._anim.start()
         self._repaint(it)
 
+    def finish_progress_animations(self):
+        self._anim.stop()
+        pending = list(self._anim_items)
+        self._anim_items.clear()
+        for rid in pending:
+            item = self._live(rid, C_PROG)
+            if item is not None:
+                item.setData(R_SHOWN, item.data(R_PCT))
+                self._repaint(item)
+
     def _step(self):
+        if theme.is_reduced_motion():
+            self.finish_progress_animations()
+            return
         done = []
         for rid, it in list(self._anim_items.items()):
             cur, tgt = float(it.data(R_SHOWN) or 0.0), float(it.data(R_PCT) or 0.0)

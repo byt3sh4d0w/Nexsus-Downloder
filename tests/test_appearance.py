@@ -7,10 +7,16 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _isolate  # noqa: F401,E402  (keeps tests out of the real ~/NexusDownloader; must stay first)
+from PySide6.QtCore import QAbstractAnimation
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 
 from gui import main_window as mw, theme
+from gui.download_table import C_PROG, R_SHOWN, DownloadTable
+
+
+MOTION_ON = {"reduced_motion": False, "animation_enabled": True}
+MOTION_OFF = ({"reduced_motion": True}, {"animation_enabled": False})
 
 
 def app():
@@ -69,6 +75,66 @@ class Restore(unittest.TestCase):
 
     def tearDown(self):
         theme.apply_appearance_from_settings({"theme": "dark", "accent": "orange"})
+
+
+class MotionPreferences(unittest.TestCase):
+    def setUp(self):
+        self.app = app()
+        self.addCleanup(mw.apply_theme, self.app, theme.appearance_state())
+
+    def test_progress_uses_both_motion_preferences(self):
+        table = DownloadTable()
+        self.addCleanup(table.close)
+        table.show()
+        table.add_download(1, animate=False)
+        progress = table.item(0, C_PROG)
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(self.app, MOTION_ON)
+                table.set_progress(1, 10, snap=True)
+                mw.apply_theme(self.app, settings)
+                table.set_progress(1, 80)
+                self.assertEqual(progress.data(R_SHOWN), 80.0)
+                self.assertFalse(table._anim.isActive())
+
+    def test_dialog_skips_fade_under_both_motion_preferences(self):
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(self.app, MOTION_ON | settings)
+                dialog = QDialog()
+                self.addCleanup(dialog.close)
+                dialog.show()
+                self.assertEqual(dialog.windowOpacity(), 1.0)
+                self.assertFalse(hasattr(dialog, "_nx_anim"))
+                dialog.close()
+
+    def test_running_progress_timer_respects_motion_policy(self):
+        mw.apply_theme(self.app, MOTION_ON)
+        table = DownloadTable()
+        self.addCleanup(table.close)
+        table.show()
+        table.add_download(1, animate=False)
+        table.set_progress(1, 10, snap=True)
+        table.set_progress(1, 80)
+        self.assertTrue(table._anim.isActive())
+        theme.apply_appearance_from_settings({"reduced_motion": True})
+        table._anim.timeout.emit()
+        self.assertEqual(table.item(0, C_PROG).data(R_SHOWN), 80.0)
+        self.assertFalse(table._anim.isActive())
+
+    def test_preference_change_finishes_running_dialog_fade(self):
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(self.app, MOTION_ON)
+                dialog = QDialog()
+                self.addCleanup(dialog.close)
+                dialog.show()
+                animation = dialog._nx_anim
+                self.assertEqual(animation.state(), QAbstractAnimation.State.Running)
+                mw.apply_theme(self.app, settings)
+                self.assertEqual(animation.state(), QAbstractAnimation.State.Stopped)
+                self.assertEqual(dialog.windowOpacity(), 1.0)
+                dialog.close()
 
 
 class ThemeModes(Restore):
@@ -238,6 +304,31 @@ class LiveWindow(Restore):
         jobs = dict(self.win.jobs)
         mw.apply_theme(QApplication.instance(), {"theme": "light"}); mw.apply_theme(QApplication.instance(), {"theme": "dark"})
         self.assertEqual(self.win.jobs, jobs)
+
+    def test_preference_change_finishes_pending_progress_without_an_update(self):
+        app_ = app()
+        self.addCleanup(mw.apply_theme, app_, theme.appearance_state())
+        self.win.nav_buttons["downloads"].click()
+        table = self.win.table
+        stack = self.win.dl_stack
+        self.addCleanup(stack.setCurrentWidget, stack.currentWidget())
+        stack.setCurrentWidget(table)
+        rid = -1
+        row = table.add_download(rid, animate=False)
+        self.addCleanup(table.removeRow, row)
+        self.addCleanup(table.forget, rid)
+        self.assertTrue(table.isVisible())
+        progress = table.item(row, C_PROG)
+        for settings in MOTION_OFF:
+            with self.subTest(settings=settings):
+                mw.apply_theme(app_, MOTION_ON)
+                table.set_progress(rid, 10, snap=True)
+                table.set_progress(rid, 80)
+                self.assertTrue(table._anim.isActive())
+                self.assertEqual(progress.data(R_SHOWN), 10.0)
+                mw.apply_theme(app_, settings)
+                self.assertEqual(progress.data(R_SHOWN), 80.0)
+                self.assertFalse(table._anim.isActive())
 
 
 class AccentFollowers(unittest.TestCase):

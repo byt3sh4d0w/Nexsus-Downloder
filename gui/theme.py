@@ -474,11 +474,12 @@ QMessageBox {{ background: {SURFACE}; }}
 
 
 class DialogFader(QObject):
-    """App-wide event filter: every dialog fades in over ~160 ms."""
+    """App-wide event filter for dialog fades when motion is enabled."""
     DURATION = 160
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Show and isinstance(obj, QDialog) and not isinstance(obj, QFileDialog) and obj.isWindow():
+        if (event.type() == QEvent.Type.Show and isinstance(obj, QDialog)
+                and not isinstance(obj, QFileDialog) and obj.isWindow() and not is_reduced_motion()):
             if not getattr(obj, "_nx_faded", False):
                 obj._nx_faded = True
                 obj.setWindowOpacity(0.0)
@@ -490,6 +491,13 @@ class DialogFader(QObject):
                 obj._nx_anim = anim
                 anim.start()
         return False
+
+    @staticmethod
+    def finish_fade(dialog):
+        animation = getattr(dialog, "_nx_anim", None)
+        if animation is not None and animation.state() == QPropertyAnimation.State.Running:
+            animation.stop()
+            dialog.setWindowOpacity(1.0)
 
 
 # ---- Live Animated Network Combiner Dashboard Widget --------------------

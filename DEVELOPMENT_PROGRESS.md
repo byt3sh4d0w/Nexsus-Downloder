@@ -2,6 +2,25 @@
 
 ## Current development checkpoint
 
+### v10.8.0 alpha.2 — N108-03 reduced motion
+
+- Download progress and dialog fades now use the same motion policy as the
+  network combiner. Reduced motion and disabled animations both display the
+  latest progress immediately and skip dialog fades. Changing either setting
+  during an animation settles pending progress and restores dialog opacity as
+  part of applying the preference, without waiting for another download event.
+- Before the fix, five new appearance tests reproduced nine failing assertions
+  across immediate progress, timer-driven progress, live preference changes
+  and dialog opacity. The normal animation and queue paths retain their
+  existing coverage.
+- With the alpha.1 Python/Qt environment, isolated offscreen settings and
+  loopback fixtures, the same GUI command below passed 67 tests in 55.631 s.
+  The regression, integrity, distribution and collection command passed
+  92 tests in 82.092 s. Both runs had zero skips. The first combined GUI run
+  exposed a fixture that read the wrong row after sorting. The corrected
+  fixture passed the combined rerun. Changed Python files compiled and
+  `git diff --check` passed.
+
 ### v10.8.0 alpha.1 — N108-01 local baseline
 
 - Isolated branch `codex/v10.8.0-local` starts at

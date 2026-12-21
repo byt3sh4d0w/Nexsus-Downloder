@@ -2015,7 +2015,13 @@ def apply_theme(app, settings=None):
     if not isinstance(getattr(app, "_nx_fader", None), theme.DialogFader):   # install once, not per call
         app._nx_fader = theme.DialogFader(app)
         app.installEventFilter(app._nx_fader)
+    reduce_motion = theme.is_reduced_motion()
     for w in app.topLevelWidgets():                   # recolour icons + custom-painted widgets already on screen
+        if reduce_motion:
+            if isinstance(w, MainWindow):
+                w.table.finish_progress_animations()
+            elif isinstance(w, QDialog):
+                app._nx_fader.finish_fade(w)
         theme.retint_icons(w); w.update()
     hints = app.styleHints()
     if not getattr(app, "_nx_scheme_hooked", False) and hasattr(hints, "colorSchemeChanged"):
