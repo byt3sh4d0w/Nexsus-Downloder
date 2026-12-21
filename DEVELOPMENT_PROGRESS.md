@@ -67,7 +67,8 @@
 
 - App and Arch recipe metadata identify 10.8.0. The README and changelog mark
   beta.2 as a development candidate pending independent review and retain the
-  published release history and packaging gates.
+  published release history and packaging gates. (That status was superseded
+  by the N108-18 final-integration section above.)
 - The existing packaging smoke ran from source on Linux with Qt offscreen,
   a disposable profile, adapter probes stubbed, and torrent discovery
   disabled. HTTP payload integrity, trusted and untrusted HTTPS, and local
