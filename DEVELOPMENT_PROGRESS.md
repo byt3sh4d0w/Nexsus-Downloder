@@ -41,9 +41,15 @@
   was not supplied for this run, so `https_loopback` is inherited from the
   beta.2 smoke at `27832fb`, not re-earned here). `git diff --check` clean.
 - Reviews: `f276962` was reviewed cleanly by Antigravity (N108-21) and a
-  fresh Claude session (N108-24). The `9c91380` delta has two reviews in
-  progress; **the candidate is not RC-verified until those return clean**.
-  No final source archives until then.
+  fresh Claude session (N108-24). The `f276962..9c91380` delta was then
+  independently reviewed cleanly by Claude (N108-26) and Antigravity
+  (N108-27), supplementing their earlier cumulative clean reviews through
+  `f276962`; no remaining source blocker is known. With discovery green on
+  `9c91380` and this checkpoint committed, clean local source archives
+  (`Nexus-Downloder-v10.8.0-Source.zip` / `.tar.gz` + `SHA256SUMS.txt`) were
+  prepared from the exact final local commit for handoff. This is local
+  candidate evidence only: no push, tag, release or hosted CI, and the
+  packaging gates below remain open.
 - Evidence-loss limits: the beta.1 harness/raw samples under
   `/tmp/n108-beta1.BraQn9rR` and Codex's temporary Ruff were unavailable
   after resumption; the beta.1 matched before/after summary below is

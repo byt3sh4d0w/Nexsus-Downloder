@@ -207,8 +207,11 @@ publication verification. YOLO remains unverified.
 
 Local candidate on branch `opencode/v10.8.0-local` (from clean `27832fb`;
 Codex allowance handover to OpenCode primary worker). Not a release: no
-tags, archives or publishing; the `9c91380` delta reviews were still in
-progress at recording time, so this is candidate evidence, not RC sign-off.
+push, tag, uploads or hosted CI. Independent reviews returned no
+actionable issues on `f276962` (Antigravity N108-21, Claude N108-24) and
+on the `f276962..9c91380` delta (Claude N108-26, Antigravity N108-27);
+clean local source archives were prepared from the exact final local
+commit with `SHA256SUMS.txt` (see checkpoint for hashes).
 
 - **Fixes landed first, docs after (traceable test-before-docs):**
   `f276962` stops MainWindow timers on close and guards `_ui_tick` when
