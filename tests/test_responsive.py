@@ -7,7 +7,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QFontDatabase, QPainter
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QPainter
 from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QTableWidget
 
 from core.network_monitor import NetworkInfo
@@ -204,6 +204,17 @@ class PageLayouts(unittest.TestCase):
         wide_font.setPointSizeF(15)
         wide_font.setLetterSpacing(wide_font.SpacingType.AbsoluteSpacing, 3.0)
         widget.setFont(wide_font)
+        detail_font = QFont(wide_font); detail_font.setPointSize(9); detail_font.setBold(False)
+        title_font = QFont(detail_font); title_font.setPointSize(10)
+        rate_font = QFont(detail_font); rate_font.setPointSize(22); rate_font.setBold(True)
+        readout_needed = max(
+            QFontMetrics(title_font).horizontalAdvance("HTTP DOWNLOAD THROUGHPUT"),
+            QFontMetrics(rate_font).horizontalAdvance("9.25 GB/s"),
+            QFontMetrics(detail_font).horizontalAdvance("Torrents: 1.75 GB/s (not included)"),
+            QFontMetrics(detail_font).horizontalAdvance("Unattributed HTTP: 2.00 GB/s"),
+        )
+        # Ensure the widget can fit the readout beside the minimum left column + node (276 px).
+        widget.resize(max(708, readout_needed + 276), 210)
         text_rects.clear()
         with mock.patch.object(M.theme, "QPainter", RecordingPainter):
             widget.grab()
