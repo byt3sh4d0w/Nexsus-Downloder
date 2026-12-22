@@ -609,16 +609,37 @@ class NetworkCombiner(QWidget):
         border_q = QColor(BORDER)
 
         margin = 20
-        center_x = int(w * 0.48)
         center_y = h // 2
         node_r = 28
-        node_left = center_x - node_r
         name_font = p.font()
         detail_font = QFont(name_font); detail_font.setPointSize(9); detail_font.setBold(False)
         title_font = QFont(detail_font); title_font.setPointSize(10)
         rate_font = QFont(detail_font); rate_font.setPointSize(22); rate_font.setBold(True)
-        name_height = QFontMetrics(name_font).height()
-        detail_height = QFontMetrics(detail_font).height()
+        name_metrics = QFontMetrics(name_font)
+        detail_metrics = QFontMetrics(detail_font)
+
+        def label_height(font, samples=("Ag…—",)):
+            metrics = QFontMetrics(font)
+            return max(metrics.lineSpacing(), metrics.height(), *(metrics.boundingRect(s).height() for s in samples))
+
+        readout = [
+            ("HTTP DOWNLOAD THROUGHPUT", title_font, muted_q),
+            (self._fmt_rate(self.total_rate), rate_font, QColor(TEXT)),
+            (f"Torrents: {self._fmt_rate(self.torrent_rate)} (not included)", detail_font, muted_q),
+        ]
+        if self.unattributed > 0:
+            readout.append((f"Unattributed HTTP: {self._fmt_rate(self.unattributed)}", detail_font, muted_q))
+        wanted_width = max(QFontMetrics(font).horizontalAdvance(text) for text, font, _ in readout)
+
+        # Keep the combiner centered when the readout fits; shift left only when wider
+        # fonts would otherwise elide the readout unnecessarily.
+        center_x = int(w * 0.48)
+        if max(0, w - margin - (center_x + node_r + 24)) < wanted_width:
+            needed_center_x = w - margin - wanted_width - node_r - 24
+            min_adapter_w = min(120, max(0, w // 4))
+            min_center_x = margin + min_adapter_w + 36 + node_r
+            center_x = max(min_center_x, min(center_x, needed_center_x))
+        node_left = center_x - node_r
 
         def draw_label(text, area, font, color):
             if area.isEmpty():
@@ -633,18 +654,25 @@ class NetworkCombiner(QWidget):
         if not usable:
             usable = [{"name": "No active adapters", "rate": 0.0, "state": "DISCONNECTED"}]
 
-        row_height = name_height + detail_height + 4
-        available_height = max(0, h - 24)
-        n_paths = min(len(usable), 5, available_height // row_height)
-        footer_height = detail_height + 4 if len(usable) > n_paths else 0
-        n_paths = min(n_paths, max(0, available_height - footer_height) // row_height)
-        start_y = 12 + max(0, available_height - footer_height - n_paths * row_height) // 2
         adapter_width = max(0, min(160, node_left - margin - 36))
         path_start = min(node_left, margin + adapter_width + 8)
+        elided_names = [name_metrics.elidedText(str(a.get("name") or "Adapter"), Qt.TextElideMode.ElideRight, adapter_width)
+                        for a in usable[:5]]
+        name_height = label_height(name_font, ("Ag…—", *elided_names))
+        detail_height = label_height(detail_font)
+        label_gap = max(2, detail_metrics.height() // 6)
+        row_gap = max(4, label_gap * 2)
+        row_height = name_height + label_gap + detail_height + row_gap
+        available_height = max(0, h - 24)
+        n_paths = min(len(usable), 5, available_height // row_height)
+        footer_height = detail_height + row_gap if len(usable) > n_paths else 0
+        n_paths = min(n_paths, max(0, available_height - footer_height) // row_height)
+        start_y = 12 + max(0, available_height - footer_height - n_paths * row_height) // 2
 
         for idx, a in enumerate(usable[:n_paths]):
             y = start_y + idx * row_height
-            sy = y + name_height
+            detail_y = y + name_height + label_gap
+            sy = y + name_height + label_gap // 2
             rate = a.get("rate", 0.0)
             active = (a.get("enabled", True) and (rate or 0) > 0
                       and a.get("state") in (None, "ACTIVE", "ONLINE", "DOWNLOADING"))
@@ -677,7 +705,7 @@ class NetworkCombiner(QWidget):
                        name_font, QColor(TEXT) if active else muted_q)
             status = a.get("internet") or a.get("state")
             detail = status.title() if status and rate is None else self._fmt_rate(rate)
-            draw_label(detail, QRect(margin, sy, adapter_width, detail_height),
+            draw_label(detail, QRect(margin, detail_y, adapter_width, detail_height),
                        detail_font, accent_q if active else faint_q)
 
         if len(usable) > n_paths:
@@ -694,14 +722,6 @@ class NetworkCombiner(QWidget):
         p.drawLine(int(center_x - 10), int(center_y), int(center_x + 10), int(center_y))
         p.drawLine(int(center_x), int(center_y - 10), int(center_x), int(center_y + 10))
 
-        readout = [
-            ("HTTP DOWNLOAD THROUGHPUT", title_font, muted_q),
-            (self._fmt_rate(self.total_rate), rate_font, QColor(TEXT)),
-            (f"Torrents: {self._fmt_rate(self.torrent_rate)} (not included)", detail_font, muted_q),
-        ]
-        if self.unattributed > 0:
-            readout.append((f"Unattributed HTTP: {self._fmt_rate(self.unattributed)}", detail_font, muted_q))
-
         # Reserve chart space only when all readout lines fit beside it.
         rx = center_x + node_r + 24
         readout_width = max(0, w - margin - rx)
@@ -709,15 +729,15 @@ class NetworkCombiner(QWidget):
         chart_x = w - margin - chart_w
         chart_y = margin
         chart_h = h - 2 * margin
-        wanted_width = max(QFontMetrics(font).horizontalAdvance(text) for text, font, _ in readout)
         show_chart = bool(self.history) and readout_width >= wanted_width + chart_w + 16
         if show_chart:
             readout_width -= chart_w + 16
-        line_heights = [QFontMetrics(font).height() + 3 for _, font, _ in readout]
-        y = max(0, (h - sum(line_heights)) // 2)
-        for (text, font, color), height in zip(readout, line_heights):
-            draw_label(text, QRect(rx, y, readout_width, min(height - 3, max(0, h - y))), font, color)
-            y += height
+        readout_heights = [label_height(font, (text,)) for text, font, _ in readout]
+        readout_gap = max(3, label_gap)
+        y = max(0, (h - sum(readout_heights) - readout_gap * max(0, len(readout) - 1)) // 2)
+        for (text, font, color), height in zip(readout, readout_heights):
+            draw_label(text, QRect(rx, y, readout_width, min(height, max(0, h - y))), font, color)
+            y += height + readout_gap
 
         if show_chart:
             p.setPen(QPen(border_q, 1))

@@ -7,7 +7,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QFontDatabase, QPainter
 from PySide6.QtWidgets import QAbstractButton, QAbstractScrollArea, QApplication, QTableWidget
 
 from core.network_monitor import NetworkInfo
@@ -147,6 +147,74 @@ class PageLayouts(unittest.TestCase):
                 with mock.patch.object(M.theme, "QPainter", RecordingPainter):
                     narrow.grab()
                 self.assertEqual(charts, [], "a narrow combiner must give the readout precedence over the chart")
+
+    def test_combiner_elided_adapter_name_never_overlaps_rate_across_fonts_and_sizes(self):
+        adapters = [
+            {"name": "WideWideWideWireless Adapter With Long Label", "rate": 7.25e9, "state": "ACTIVE"},
+            {"name": "Disconnected Adapter", "rate": None, "state": "DISCONNECTED"},
+            {"name": "Disabled Adapter", "rate": None, "state": "DISABLED", "enabled": False},
+            {"name": "Unmeasured Adapter", "rate": None},
+        ]
+        installed = set(QFontDatabase.families())
+        families = [None, *[f for f in ("DejaVu Sans", "Liberation Sans", "Noto Sans") if f in installed]]
+        text_rects = []
+
+        class RecordingPainter(QPainter):
+            def drawText(self, *args):
+                metrics = self.fontMetrics()
+                if isinstance(args[0], QRect):
+                    rect, flags, text = args
+                    bounds = metrics.boundingRect(rect, flags, text)
+                else:
+                    x, y, text = args
+                    bounds = metrics.boundingRect(text).translated(x, y)
+                text_rects.append((text, bounds))
+                super().drawText(*args)
+
+        widget = M.theme.NetworkCombiner()
+        widget.resize(708, 210)
+        M.apply_theme(TN.APP, {"theme": "dark", "reduced_motion": True})
+        self.addCleanup(M.apply_theme, TN.APP, M.theme.appearance_state())
+        widget.update_metrics(adapters, 9.25e9, torrent_rate=1.75e9, unattributed=2e9)
+
+        for family in families:
+            for pt in (10, 15, 18, 22):
+                with self.subTest(family=family or "default", pt=pt):
+                    font = widget.font()
+                    if family:
+                        font.setFamily(family)
+                    font.setPointSizeF(pt)
+                    widget.setFont(font)
+                    text_rects.clear()
+                    with mock.patch.object(M.theme, "QPainter", RecordingPainter):
+                        image = widget.grab()
+                    self.assertFalse(image.isNull())
+                    for index, (text, bounds) in enumerate(text_rects):
+                        self.assertTrue(widget.rect().contains(bounds), (text, bounds))
+                        for other, other_bounds in text_rects[index + 1:]:
+                            self.assertFalse(bounds.intersects(other_bounds), (text, other, bounds, other_bounds))
+                    shown = [text for text, _ in text_rects]
+                    self.assertTrue(any(t.endswith("…") for t in shown), shown)
+                    self.assertIn("9.25 GB/s", shown)
+                    self.assertIn("Torrents: 1.75 GB/s (not included)", shown)
+                    self.assertIn("Unattributed HTTP: 2.00 GB/s", shown)
+
+        # Simulate a wider platform font where readout fits only if center_x shifts left.
+        wide_font = widget.font()
+        wide_font.setPointSizeF(15)
+        wide_font.setLetterSpacing(wide_font.SpacingType.AbsoluteSpacing, 3.0)
+        widget.setFont(wide_font)
+        text_rects.clear()
+        with mock.patch.object(M.theme, "QPainter", RecordingPainter):
+            widget.grab()
+        shown = [text for text, _ in text_rects]
+        for label in ("HTTP DOWNLOAD THROUGHPUT", "9.25 GB/s",
+                      "Torrents: 1.75 GB/s (not included)", "Unattributed HTTP: 2.00 GB/s"):
+            self.assertIn(label, shown)
+        for index, (text, bounds) in enumerate(text_rects):
+            self.assertTrue(widget.rect().contains(bounds), (text, bounds))
+            for other, other_bounds in text_rects[index + 1:]:
+                self.assertFalse(bounds.intersects(other_bounds), (text, other, bounds, other_bounds))
 
     def test_all_pages_all_sizes_dark(self):
         self.sweep("dark")

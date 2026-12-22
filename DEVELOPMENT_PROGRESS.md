@@ -2,6 +2,26 @@
 
 ## Current development checkpoint
 
+### v10.8.0 beta.2 PR #15 CI fix — NetworkCombiner font-metric layout
+
+- PR #15 (`58229e5`) failed `test_combiner_paint_keeps_compact_labels_and_chart_separate`
+  on Linux CI (3.12/3.13) + Linux packaging (`ubuntu-22.04`) because
+  `('WideWideWideWireles…', '7.25 GB/s')` overlapped (`sy = y + name_height` left
+  0 px gap while `QFontMetrics.boundingRect()` under `AlignVCenter` exceeded
+  `height()` by 2 px; reproduced locally on `Sans Serif`, `Noto Sans`,
+  `Liberation Sans` at 15pt/22pt and `DejaVu Sans` at 10pt), and on Windows CI
+  (3.12/3.13) because readout labels were elided at `center_x = int(w * 0.48)`
+  (`readout_width = 297 px`). macOS 3.12/3.13 and `packages (macos-15, ARM64)`
+  were cancelled with empty `steps: []`; `packages (windows-2022)` and
+  `packages (macos-15-intel)` passed.
+- Fixed in `gui/theme.py` (`NetworkCombiner.paintEvent`): measure line heights
+  with `max(lineSpacing, height, boundingRect)` including elided adapter names
+  and `"Ag…—"`, add font-metric vertical gaps (`label_gap`, `row_gap`,
+  `readout_gap`), and shift `center_x` left only when
+  `default_readout_width < wanted_width`. Added regression coverage in
+  `tests/test_responsive.py` across available font families, 10–22 pt sizes,
+  and a wide-font readout check.
+
 ### v10.8.0 beta.2 candidate — N108-18 final integration
 
 - Codex reached its usage limit during beta.2 integration; primary worker
