@@ -72,7 +72,7 @@ class DefenderScanCommand(unittest.TestCase):
     """SEC-02: powershell -Command joins its arguments into one script, so the file path must not be part of it."""
 
     def test_path_never_enters_the_script_text(self):
-        from tests.test_nexus import get_window
+        from test_nexus import get_window   # top-level instance, as in discovery: a second module copy would build a second shared window
         w = get_window()
         evil = r"C:\Users\x\Downloads\a;calc.exe;$(calc).txt"
         w._defender_proc = None

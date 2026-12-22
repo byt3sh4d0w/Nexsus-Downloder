@@ -79,6 +79,14 @@ def _draw(name, p):
         path.lineTo(17.5, 10.5); path.lineTo(12.5, 10.5); path.closeSubpath(); p.drawPath(path)
     elif name == "link":
         p.drawRoundedRect(QRectF(3.5, 9, 9, 6), 3, 3); p.drawRoundedRect(QRectF(11.5, 9, 9, 6), 3, 3)
+    elif name == "paint_palette":
+        pen = p.pen()
+        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 4, 4)
+        p.setBrush(pen.color()); p.setPen(Qt.PenStyle.NoPen)
+        for x, y in ((7.5, 9), (12, 8.5), (16.5, 9), (16, 14.5)):
+            p.drawEllipse(QPointF(x, y), 1.35, 1.35)
+        p.setBrush(Qt.BrushStyle.NoBrush); p.setPen(pen)
+        p.drawEllipse(QPointF(8, 14.5), 2.9, 2.1)
     else:                       # unknown: simple dot so a typo is visible, not a crash
         p.drawEllipse(QPointF(12, 12), 3, 3)
 

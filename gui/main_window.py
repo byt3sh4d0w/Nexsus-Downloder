@@ -98,6 +98,8 @@ def _native_interface_types():
 
 
 class FlowProgressBar(QWidget):
+    animation_changed = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.value = 0
@@ -106,12 +108,30 @@ class FlowProgressBar(QWidget):
         self.setMinimumSize(100, 24)
 
     def set_progress(self, value, status):
+        was_animated = self.can_animate()
         self.value = max(0, min(100, int(value)))
         self.status = str(status or "QUEUED").upper()
+        if was_animated != self.can_animate():
+            self.animation_changed.emit()
         self.update()
 
+    def can_animate(self):
+        return self.status == "DOWNLOADING" and self.value < 100 and int((self.width() - 4) * self.value / 100) > 12
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.animation_changed.emit()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.animation_changed.emit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.animation_changed.emit()
+
     def advance(self):
-        if self.status == "DOWNLOADING" and self.value < 100:
+        if self.can_animate() and not theme.is_reduced_motion():
             self.phase = (self.phase + 0.045) % 1.0
             self.update()
 
@@ -129,7 +149,7 @@ class FlowProgressBar(QWidget):
             color = STATUS_COLORS.get(self.status, "#64748b")
             p.setBrush(QColor(color))
             p.drawRoundedRect(fill, radius, radius)
-            if self.status == "DOWNLOADING" and fill_w > 12:
+            if self.can_animate() and not theme.is_reduced_motion():
                 p.save()
                 p.setClipRect(fill)
                 p.setPen(QPen(theme.tint(60), 12))
@@ -260,12 +280,14 @@ class MainWindow(QMainWindow):
         self.net_rows = {}
         self.torrent_manager = None
         self.torrent_meta = {}
+        self.progress_timer = QTimer(self)
+        self.progress_timer.setInterval(40)
+        self.progress_timer.timeout.connect(self._animate_progress_bars)
         self._build()
         self._retry_pending_cleanup()
         self._restore_downloads()
         self.refresh_networks(purge=False)
         self.timer = QTimer(self); self.timer.timeout.connect(self._ui_tick); self.timer.timeout.connect(self._torrent_tick); self.timer.timeout.connect(self._poll_defender_queue); self.timer.start(1000)
-        self.progress_timer = QTimer(self); self.progress_timer.timeout.connect(self._animate_progress_bars); self.progress_timer.start(40)
         self.net_timer = QTimer(self); self.net_timer.timeout.connect(lambda: self.refresh_networks(False)); self.net_timer.start(int(self.settings["network_interval"]) * 1000)
 
     NAV = [("downloads", "Downloads", "download"), ("torrents", "Torrents", "torrent"),
@@ -417,6 +439,10 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(page); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(0)
         self.torrent_page = TorrentPage(); lay.addWidget(self.torrent_page)
         self.torrent_table = self.torrent_page.table
+        self.torrent_table.model().rowsRemoved.connect(self._sync_progress_timer)
+        for scrollbar in (self.torrent_table.verticalScrollBar(), self.torrent_table.horizontalScrollBar()):
+            scrollbar.valueChanged.connect(self._sync_progress_timer)
+            scrollbar.rangeChanged.connect(self._sync_progress_timer)
         self.torrent_table.customContextMenuRequested.connect(self._torrent_context)
         self.torrent_table.itemSelectionChanged.connect(self._torrent_selection_changed)
         self.torrent_table.cellDoubleClicked.connect(lambda r, _c: self.show_torrent_details(self.torrent_table.key_at(r)))
@@ -640,7 +666,7 @@ class MainWindow(QMainWindow):
         status = data.get("status", "QUEUED") if restored else "QUEUED"
         added = data.get("created") or datetime.now().isoformat(timespec="seconds")
         size = int(data.get("size", 0) or 0); done = int(data.get("downloaded", 0) or 0)
-        pct = (done * 100.0 / size) if size else 0.0
+        pct = (done * 100.0 / size) if size else None
         if status == "COMPLETED":
             pct = 100.0
         duration = float(data.get("duration", 0) or 0)
@@ -880,7 +906,7 @@ class MainWindow(QMainWindow):
         r = self._row_for_rid(rid)
         if r is not None:
             prev = self.table.status_of(rid)
-            pct = 100.0 if info.status == "COMPLETED" else ((info.done * 100.0 / info.total) if info.total else 0.0)
+            pct = 100.0 if info.status == "COMPLETED" else (info.done * 100.0 / info.total if info.total else None)
             err = info.status in ("ERROR", "RETRYING") and bool(info.error)
             self.table.set_fields(
                 rid, size_text=self._size_text(info.done, info.total, info.status), size_sort=info.total,
@@ -968,6 +994,8 @@ class MainWindow(QMainWindow):
         return (time.time() - self._startup_time) > 3.0
 
     def _ui_tick(self):
+        if self._shutting_down.is_set():
+            return
         if self._network_ready_for_autostart():
             self._start_queued_jobs()
         now = time.time()
@@ -1336,12 +1364,30 @@ class MainWindow(QMainWindow):
     def _set_row_status(self, rid, status):
         self.table.set_fields(rid, status=status)
 
+    def _visible_progress_animations(self):
+        table = self.torrent_table
+        if theme.is_reduced_motion() or not table.isVisible():
+            return []
+        bars = []
+        for row in range(table.rowCount()):
+            bar = table.cellWidget(row, TP.C_PROG)
+            if isinstance(bar, FlowProgressBar) and bar.can_animate() and not bar.visibleRegion().isEmpty():
+                bars.append(bar)
+        return bars
+
+    def _sync_progress_timer(self):
+        if self._visible_progress_animations():
+            if not self.progress_timer.isActive():
+                self.progress_timer.start()
+        else:
+            self.progress_timer.stop()
+
     def _animate_progress_bars(self):
-        """Torrent/network tables still use small progress widgets."""
-        if getattr(self, "torrent_table", None):
-            for r in range(self.torrent_table.rowCount()):
-                p = self.torrent_table.cellWidget(r, 7)
-                if isinstance(p, FlowProgressBar): p.advance()
+        bars = self._visible_progress_animations()
+        if not bars:
+            self.progress_timer.stop()
+        for bar in bars:
+            bar.advance()
 
     # ---- filtering / search -------------------------------------------------
     def _set_filter(self, key):
@@ -1734,7 +1780,10 @@ class MainWindow(QMainWindow):
         badge.setToolTip(info.error)
         progress = t.cellWidget(r, TP.C_PROG)
         if not isinstance(progress, FlowProgressBar):
-            self._put(t, r, TP.C_PROG, ""); progress = FlowProgressBar(t); t.setCellWidget(r, TP.C_PROG, progress)
+            self._put(t, r, TP.C_PROG, "")
+            progress = FlowProgressBar(t)
+            progress.animation_changed.connect(self._sync_progress_timer)
+            t.setCellWidget(r, TP.C_PROG, progress)
         progress.set_progress(info.progress, info.state)
         self._put(t, r, TP.C_ACT, "")
         t.action_button(r, lambda k=key: self._show_torrent_menu(k))
@@ -1961,6 +2010,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._shutting_down.set()
+        self.timer.stop(); self.net_timer.stop(); self.progress_timer.stop()   # a closed window must not tick, let alone autostart queued rows
         if self.torrent_manager is not None:
             try:
                 for k, i in self.torrent_manager.all_status(): self.db.update_torrent(k, status=i.state)      # so a Pause survives the restart
@@ -2015,7 +2065,16 @@ def apply_theme(app, settings=None):
     if not isinstance(getattr(app, "_nx_fader", None), theme.DialogFader):   # install once, not per call
         app._nx_fader = theme.DialogFader(app)
         app.installEventFilter(app._nx_fader)
+    reduce_motion = theme.is_reduced_motion()
     for w in app.topLevelWidgets():                   # recolour icons + custom-painted widgets already on screen
+        if isinstance(w, MainWindow):
+            if reduce_motion:
+                w.table.finish_progress_animations()
+                w.table.finish_row_growth()
+            w._sync_progress_timer()
+            w.combiner._sync_timer()
+        elif reduce_motion and isinstance(w, QDialog):
+            app._nx_fader.finish_fade(w)
         theme.retint_icons(w); w.update()
     hints = app.styleHints()
     if not getattr(app, "_nx_scheme_hooked", False) and hasattr(hints, "colorSchemeChanged"):

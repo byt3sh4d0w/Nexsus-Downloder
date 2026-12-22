@@ -16,11 +16,12 @@ from .icons import icon, paint_file_tile
 
 C_ID, C_NAME, C_SIZE, C_STATUS, C_PROG, C_SPEED, C_ETA, C_ADDED, C_ELAPSED, C_ACT = range(10)
 HEADERS = ["", "Name", "Size", "Status", "Progress", "Speed", "ETA", "Added", "Elapsed", ""]
+UNKNOWN_PROGRESS = "Unknown"
 
 R_RID = Qt.ItemDataRole.UserRole          # on column 0
 R_STATUS = R_RID + 1
 R_SORT = R_RID + 2
-R_PCT = R_RID + 3                         # target percent (float)
+R_PCT = R_RID + 3                         # target percent, or None when the total is unknown
 R_SHOWN = R_RID + 4                       # animated percent actually painted
 R_SUB = R_RID + 5
 R_SUBERR = R_RID + 6
@@ -103,6 +104,11 @@ class DownloadDelegate(QStyledItemDelegate):
         else:
             self._paint_text(p, r, idx.data(Qt.ItemDataRole.DisplayRole) or "", pad, opt.font,
                              theme.TEXT if col in (C_SIZE, C_SPEED) else theme.MUTED)
+        if opt.state & QStyle.StateFlag.State_HasFocus:
+            p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            p.setPen(QPen(QColor(theme.TEXT), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(r.adjusted(2, 2, -2, -2))
         p.restore()
 
     @staticmethod
@@ -157,8 +163,10 @@ class DownloadDelegate(QStyledItemDelegate):
         total = fm.height() + 5 + bar_h
         y = r.center().y() - total // 2
         p.setFont(f); p.setPen(QColor(theme.MUTED if status != "COMPLETED" else theme.SUCCESS))
-        pct = int(round(float(idx.data(R_PCT) or 0)))
-        p.drawText(QRect(r.left() + pad, y, r.width() - 2 * pad, fm.height()), Qt.AlignmentFlag.AlignVCenter, f"{pct}%")
+        p.drawText(QRect(r.left() + pad, y, r.width() - 2 * pad, fm.height()), Qt.AlignmentFlag.AlignVCenter,
+                   idx.data(Qt.ItemDataRole.DisplayRole) or "")
+        if idx.data(R_PCT) is None:
+            return
         track = QRectF(r.left() + pad, y + fm.height() + 5, r.width() - 2 * pad, bar_h)
         p.setPen(Qt.PenStyle.NoPen); p.setBrush(QColor(theme.TRACK)); p.drawRoundedRect(track, 3, 3)
         w = track.width() * max(0.0, min(100.0, shown)) / 100.0
@@ -185,6 +193,7 @@ class DownloadTable(QTableWidget):
         self.pressed_btn = None
         self._items = {}                     # rid -> {col: item}
         self._anim_items = {}                # rid -> progress item still easing
+        self._row_growth = set()
         self.setHorizontalHeaderLabels(HEADERS)
         self.setItemDelegate(DownloadDelegate(self))
         # --- strictly read-only -------------------------------------------------
@@ -233,7 +242,7 @@ class DownloadTable(QTableWidget):
         pad = 20
         w = {c: fm.horizontalAdvance(t) + pad + 2 for c, t in self.SAMPLES.items()}
         w[C_STATUS] = max(QFontMetrics(pill).horizontalAdvance(theme.status_label("DOWNLOADING")) + 32, 0) + pad
-        w[C_PROG] = 6 * em + 14
+        w[C_PROG] = max(6 * em + 14, fm.horizontalAdvance(UNKNOWN_PROGRESS) + pad)
         w[C_ACT] = max(38, 3 * em + 12)
         for c in w:                                                  # header text + sort arrow must fit too
             if c != C_ACT:
@@ -329,7 +338,10 @@ class DownloadTable(QTableWidget):
         items[C_ID].setData(R_RID, int(rid)); items[C_ID].setData(R_SORT, int(rid))
         self._items[int(rid)] = items
         if animate and self.isVisible():
-            self._grow(items[C_ID])
+            if theme.is_reduced_motion():
+                self.setRowHeight(row, self.row_height())
+            else:
+                self._grow(items[C_ID])
         return row
 
     def row_height(self):
@@ -346,13 +358,19 @@ class DownloadTable(QTableWidget):
             except RuntimeError:
                 pass
         def done():
+            self._row_growth.discard(anim)
             try:
                 if self.row(ref_item) >= 0: self.setRowHeight(self.row(ref_item), full)
             except RuntimeError:                  # row was removed while it was still growing
                 pass
         anim.valueChanged.connect(step)
         anim.finished.connect(done)
-        self._grow_anim = anim; anim.start()
+        self._row_growth.add(anim)
+        anim.start(QVariantAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def finish_row_growth(self):
+        for animation in tuple(self._row_growth):
+            animation.setCurrentTime(animation.duration())
 
     def forget(self, rid):
         items = self._items.pop(int(rid), None)
@@ -396,9 +414,15 @@ class DownloadTable(QTableWidget):
         it = self._live(rid, C_PROG)
         if it is None:
             return
-        pct = max(0.0, min(100.0, float(pct)))
-        it.setData(R_PCT, pct); it.setData(R_SORT, pct)
-        if snap or it.data(R_SHOWN) is None or not self.isVisible():
+        if pct is not None:
+            pct = max(0.0, min(100.0, float(pct)))
+        it.setData(R_PCT, pct)
+        it.setData(R_SORT, -1.0 if pct is None else pct)
+        it.setText(UNKNOWN_PROGRESS if pct is None else f"{pct:.0f}%")
+        if pct is None or snap or theme.is_reduced_motion() or it.data(R_SHOWN) is None or not self.isVisible():
+            self._anim_items.pop(int(rid), None)
+            if not self._anim_items:
+                self._anim.stop()
             it.setData(R_SHOWN, pct)
         elif abs((it.data(R_SHOWN) or 0.0) - pct) > 0.05:
             self._anim_items[int(rid)] = it
@@ -406,7 +430,20 @@ class DownloadTable(QTableWidget):
                 self._anim.start()
         self._repaint(it)
 
+    def finish_progress_animations(self):
+        self._anim.stop()
+        pending = list(self._anim_items)
+        self._anim_items.clear()
+        for rid in pending:
+            item = self._live(rid, C_PROG)
+            if item is not None:
+                item.setData(R_SHOWN, item.data(R_PCT))
+                self._repaint(item)
+
     def _step(self):
+        if theme.is_reduced_motion():
+            self.finish_progress_animations()
+            return
         done = []
         for rid, it in list(self._anim_items.items()):
             cur, tgt = float(it.data(R_SHOWN) or 0.0), float(it.data(R_PCT) or 0.0)
@@ -500,6 +537,17 @@ class DownloadTable(QTableWidget):
         if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             for rid in self.selected_rids():
                 self.actionRequested.emit(row_actions(self.status_of(rid))[0], rid)
+            return
+        if e.key() == Qt.Key.Key_Menu or (e.key() == Qt.Key.Key_F10 and e.modifiers() == Qt.KeyboardModifier.ShiftModifier):
+            current = self.currentIndex()
+            if current.isValid() and not self.isRowHidden(current.row()):
+                rid = self.rid_at(current.row())
+                if rid is not None:
+                    actions = current.siblingAtColumn(C_ACT)
+                    self.scrollTo(actions)
+                    pos = self.visualRect(actions).bottomLeft()
+                    self.contextRequested.emit(rid, self.viewport().mapToGlobal(pos))
+            e.accept()
             return
         if e.key() in (Qt.Key.Key_F2,):
             return

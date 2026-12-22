@@ -560,6 +560,19 @@ class GuiTests(unittest.TestCase):
         rep = self.win._remove_downloads([rid3], "delete_files")
         self.assertTrue(os.path.exists(path2)); self.assertTrue(rep["skipped"])
 
+    def test_closed_window_stops_timers_and_does_not_autostart(self):
+        # A closed/second MainWindow sharing the DB must not tick or admit queued rows:
+        # its 1s timer used to survive closeEvent and steal autostart from the live window.
+        win2 = make_test_window(); pump(0.3)
+        self.assertTrue(win2.timer.isActive())
+        win2.close(); pump(0.1)
+        self.assertFalse(win2.timer.isActive(), "UI tick timer must stop on close")
+        self.assertFalse(win2.net_timer.isActive(), "network timer must stop on close")
+        rid, _ = self.add("closed.bin")
+        self.addCleanup(self.win._remove_downloads, [rid], "remove_only")
+        win2._ui_tick(); pump(0.2)
+        self.assertNotIn(rid, win2.jobs, "a shut-down window must never start a queued download")
+
     def test11_filename_resolution_rapid_url_changes(self):
         from gui.new_download import NewDownloadDialog
         hexid = "a" * 32

@@ -41,33 +41,33 @@ class ConflictDialogTests(unittest.TestCase):
     def click(self, d, text): next(b for b in d.findChildren(type(d.rename_btn)) if b.accessibleName() == text).click()
 
     def test_rename_is_default_and_countdown_stops_on_any_interaction(self):
-        d = ConflictDialog(self.win, "/x/a.bin", "Torrent: T", countdown=5); d.show()
+        d = ConflictDialog(self.win, "/x/a.bin", "Torrent: T", countdown=5); d.show(); self.addCleanup(d.close)
         self.assertEqual(d.rename_btn.text(), "RENAME (5)"); self.assertTrue(d.rename_btn.isDefault())
         d._tick(); self.assertEqual(d.rename_btn.text(), "RENAME (4)")
         d.remember_box.setChecked(True); self.assertEqual(d.rename_btn.text(), "RENAME"); d._tick(); self.assertEqual(d.rename_btn.text(), "RENAME")
-        d2 = ConflictDialog(self.win, "/x/a.bin", countdown=2); d2.show(); d2._tick(); d2._tick()           # nobody answered -> safe Rename
+        d2 = ConflictDialog(self.win, "/x/a.bin", countdown=2); d2.show(); self.addCleanup(d2.close); d2._tick(); d2._tick()           # nobody answered -> safe Rename
         self.assertEqual(d2.choice, "rename"); self.assertFalse(d2.remember)
         d.close()
 
     def test_choices_and_remember(self):
         for text, key in (("RENAME", "rename"), ("Abort", "abort")):
-            d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show(); d.remember_box.setChecked(True)
+            d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show(); self.addCleanup(d.close); d.remember_box.setChecked(True)
             next(b for b in d.findChildren(type(d.rename_btn)) if b.accessibleName() == text).click()
             self.assertEqual(d.choice, key); self.assertEqual(d.remember, key != "abort", "an Abort is never remembered")
-        d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show(); d.reject(); self.assertEqual(d.choice, "abort")      # Esc / close
+        d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show(); self.addCleanup(d.close); d.reject(); self.assertEqual(d.choice, "abort")      # Esc / close
 
     def test_overwrite_needs_confirmation_and_can_be_forbidden(self):
-        d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show()
+        d = ConflictDialog(self.win, "/x/a.bin", countdown=0); d.show(); self.addCleanup(d.close)
         with mock.patch.object(QMessageBox, "question", return_value=NO) as q: self.click(d, "Overwrite")
         self.assertTrue(q.called); self.assertEqual(d.choice, "abort"); self.assertTrue(d.isVisible(), "declined confirmation keeps the dialog open")
         with mock.patch.object(QMessageBox, "question", return_value=YES): self.click(d, "Overwrite")
         self.assertEqual(d.choice, "overwrite")
-        d = ConflictDialog(self.win, "/x/a.bin", allow_overwrite=False, overwrite_hint="in use", countdown=0); d.show()
+        d = ConflictDialog(self.win, "/x/a.bin", allow_overwrite=False, overwrite_hint="in use", countdown=0); d.show(); self.addCleanup(d.close)
         ov = next(b for b in d.findChildren(type(d.rename_btn)) if b.accessibleName() == "Overwrite")
         self.assertFalse(ov.isEnabled()); self.assertEqual(ov.toolTip(), "in use")
 
     def test_apply_to_rest_and_use_existing_options(self):
-        d = ConflictDialog(self.win, "/x/a.bin", rest=2, allow_use=True, countdown=60); d.show()
+        d = ConflictDialog(self.win, "/x/a.bin", rest=2, allow_use=True, countdown=60); d.show(); self.addCleanup(d.close)
         self.assertIn("2", d.rest_box.text()); self.assertEqual(d._left, 0, "no auto-rename when 'use existing' is offered")
         d.rest_box.setChecked(True); self.click(d, "Use existing file"); self.assertEqual((d.choice, d.apply_rest), ("use", True))
 
