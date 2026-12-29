@@ -1,0 +1,47 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-28T04:15:00Z",
+    "component": {
+      "type": "application",
+      "name": "Nexus Downloader",
+      "version": "10.9.0",
+      "description": "Source-level and build-lock SBOM only. NOT a final packaged-artifact SBOM."
+    }
+  },
+  "components": [
+    {"type": "library", "name": "PySide6-Essentials", "version": "6.12.1", "scope": "required", "purl": "pkg:pypi/pyside6-essentials@6.12.1", "licenses": [{"license": {"id": "LGPL-3.0-only"}}]},
+    {"type": "library", "name": "shiboken6", "version": "6.12.1", "scope": "required", "purl": "pkg:pypi/shiboken6@6.12.1", "licenses": [{"license": {"id": "LGPL-3.0-only"}}]},
+    {"type": "library", "name": "httpx", "version": "0.29.0", "scope": "required", "purl": "pkg:pypi/httpx@0.29.0", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "httpcore", "version": "1.0.9", "scope": "required", "purl": "pkg:pypi/httpcore@1.0.9", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "certifi", "version": "2026.11.20", "scope": "required", "purl": "pkg:pypi/certifi@2026.11.20", "licenses": [{"license": {"id": "MPL-2.0"}}]},
+    {"type": "library", "name": "anyio", "version": "4.16.0", "scope": "required", "purl": "pkg:pypi/anyio@4.16.0", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "h11", "version": "0.16.0", "scope": "required", "purl": "pkg:pypi/h11@0.16.0", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "idna", "version": "3.22", "scope": "required", "purl": "pkg:pypi/idna@3.22", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "library", "name": "typing-extensions", "version": "4.16.0", "scope": "optional", "purl": "pkg:pypi/typing-extensions@4.16.0", "licenses": [{"license": {"id": "PSF-2.0"}}]},
+    {"type": "library", "name": "psutil", "version": "7.2.2", "scope": "required", "purl": "pkg:pypi/psutil@7.2.2", "licenses": [{"license": {"id": "BSD-3-Clause"}}], "hashes": [{"alg": "SHA-256", "content": "8085c743a77f6059be6d18d54317ccce2e715425bb5f15aa8835770463d6b9fd"}]},
+    {"type": "library", "name": "libtorrent", "version": "2.1.3", "scope": "optional", "purl": "pkg:pypi/libtorrent@2.1.3", "licenses": [{"license": {"id": "BSD-3-Clause"}}], "hashes": [{"alg": "SHA-256", "content": "444a6fe94c784d019efbdb7b3e84f6522231f6585777073ab2a801b2267e7db5"}], "description": "Verified across all 4 platform wheels (Linux x86_64: OpenSSL 3.5.0 static; Windows x64: OpenSSL 3.6.5 static; macOS x86_64: OpenSSL 3.6.3 dylib; macOS arm64: OpenSSL 4.1.0 dylib)."},
+    {"type": "library", "name": "openssl-libtorrent-linux-x86_64", "version": "3.5.0", "scope": "optional", "licenses": [{"license": {"id": "Apache-2.0"}}], "description": "Statically linked inside libtorrent 2.1.3 Linux x86_64 wheel (OPENSSLDIR: /opt/_internal/openssl-3.5). CVE-2025-66199 POTENTIALLY AFFECTED (DoS-only); CVE-2026-84783 NOT AFFECTED."},
+    {"type": "library", "name": "openssl-libtorrent-windows-x64", "version": "3.6.5", "scope": "optional", "licenses": [{"license": {"id": "Apache-2.0"}}], "description": "Statically linked inside libtorrent 2.1.3 Windows x64 wheel (wheel SHA-256 9cb8cbf4dc96b957...). CVE-2025-66199 and CVE-2026-84783 NOT AFFECTED."},
+    {"type": "library", "name": "openssl-libtorrent-macos-x86_64", "version": "3.6.3", "scope": "optional", "licenses": [{"license": {"id": "Apache-2.0"}}], "description": "Bundled libcrypto.3.dylib + libssl.3.dylib inside libtorrent 2.1.3 macOS x86_64 wheel (wheel SHA-256 acccbfaa388a28dc...). CVE-2025-66199 and CVE-2026-84783 NOT AFFECTED."},
+    {"type": "library", "name": "openssl-libtorrent-macos-arm64", "version": "4.1.0", "scope": "optional", "licenses": [{"license": {"id": "Apache-2.0"}}], "description": "Bundled libcrypto.4.dylib + libssl.4.dylib inside libtorrent 2.1.3 macOS arm64 wheel (wheel SHA-256 83aab90bb71ae272...). CVE-2025-66199 and CVE-2026-84783 NOT AFFECTED."},
+    {"type": "library", "name": "msvc-runtime-windows-x64", "version": "14.x (VC++ 2015-2022)", "scope": "optional", "description": "10 DLLs bundled inside shiboken6 6.12.1 Windows x64 wheel: vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, msvcp140_codecvt_ids.dll, concrt140.dll, vcamp140.dll, vccorlib140.dll, vcomp140.dll."},
+    {"type": "application", "name": "CPython", "version": "3.12.16", "scope": "required", "licenses": [{"license": {"id": "PSF-2.0"}}]},
+    {"type": "library", "name": "openssl", "version": "3.5.10", "scope": "required", "description": "Observed in local cpython-3.12.16-linux-x86_64-gnu; Windows/macOS wheel OpenSSL unverified."},
+    {"type": "library", "name": "sqlite", "version": "3.55.0", "scope": "required", "description": "Observed in local cpython-3.12.16-linux-x86_64-gnu."},
+    {"type": "library", "name": "zlib", "version": "1.4", "scope": "required", "description": "Observed in local cpython-3.12.16-linux-x86_64-gnu."},
+    {"type": "library", "name": "expat", "version": "2.11.0", "scope": "required", "description": "Observed in local cpython-3.12.16-linux-x86_64-gnu."},
+    {"type": "library", "name": "pyinstaller", "version": "6.22.3", "scope": "excluded", "purl": "pkg:pypi/pyinstaller@6.22.3", "licenses": [{"expression": "GPL-2.0-or-later WITH Bootloader-exception"}]},
+    {"type": "library", "name": "pyinstaller-hooks-contrib", "version": "2026.11", "scope": "excluded", "purl": "pkg:pypi/pyinstaller-hooks-contrib@2026.11"},
+    {"type": "library", "name": "altgraph", "version": "0.17.5", "scope": "excluded", "purl": "pkg:pypi/altgraph@0.17.5", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "packaging", "version": "26.4", "scope": "excluded", "purl": "pkg:pypi/packaging@26.4", "licenses": [{"expression": "Apache-2.0 OR BSD-2-Clause"}]},
+    {"type": "library", "name": "setuptools", "version": "84.2.1", "scope": "excluded", "purl": "pkg:pypi/setuptools@84.2.1", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "macholib", "version": "1.16.4", "scope": "excluded", "purl": "pkg:pypi/macholib@1.16.4", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "pefile", "version": "2024.8.26", "scope": "excluded", "purl": "pkg:pypi/pefile@2024.8.26", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "library", "name": "pywin32-ctypes", "version": "0.2.3", "scope": "excluded", "purl": "pkg:pypi/pywin32-ctypes@0.2.3", "licenses": [{"license": {"id": "BSD-3-Clause"}}]},
+    {"type": "application", "name": "appimage-type2-runtime", "version": "20251108", "scope": "excluded", "licenses": [{"license": {"id": "MIT"}}]},
+    {"type": "application", "name": "appimagetool", "version": "1.9.1", "scope": "excluded", "licenses": [{"license": {"id": "MIT"}}]}
+  ]
+}
