@@ -2,7 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers are the app's `APP_VERSION`. Older entries are summarised from `docs/HISTORY.md`.
 
-## [Unreleased] — v10.8.0 beta.2
+## [10.9.0] — 2026-12-29
+
+### Security
+- Reject unexpected or stacked `Content-Encoding` response headers before body consumption via a shared response hook (`reject_content_encoding` / `UnexpectedContentEncoding`) in `core/security.py`, mitigating reported unbounded decompression DoS issues in `httpx 0.29.0` tracked as `CVE-2026-142228` and `CVE-2026-142229`.
+- Classify `UnexpectedContentEncoding` as non-retryable (`invalid`) in `core/downloader.py`.
+- Switch all 5 streaming `iter_bytes()` calls in `core/downloader.py` and `gui/new_download.py` to `iter_raw()` and send `Accept-Encoding: identity` on filename probes in `gui/new_download.py`.
+- Add 4 `ContentEncodingMitigation` regression tests in `tests/test_security_fixes.py` (including a streaming zero-body-read spy).
+
+### Packaging & Documentation
+- Bump `APP_VERSION` (`core/version.py`) and `distribution/PKGBUILD` `pkgver` to `10.9.0`.
+- Add `Apache-2.0` (bundled OpenSSL) alongside `MPL-2.0` (`certifi`) in `distribution/PKGBUILD`.
+- Add source-level CycloneDX 1.5 SBOM (`docs/audit/sbom-source.cdx.json`, 31 components covering all four `libtorrent 2.1.3` platform OpenSSL versions and the 10 Windows VC++ runtime DLLs bundled by `shiboken6 6.12.1`).
+- Document the Linux `libtorrent 2.1.3` static `OpenSSL 3.5.0` / `CVE-2025-66199` residual DoS-only disclosure in `THIRD_PARTY_NOTICES.md` (Windows x64 `3.6.5`, macOS x86_64 `3.6.3`, and macOS arm64 `4.1.0` wheels are unaffected; `CVE-2026-84783` is unaffected on all four platforms).
+
+## [Unreleased]
 
 - Show unknown download totals explicitly and expose row actions through Menu and Shift+F10.
 - Keep download, torrent and network animations responsive to reduced-motion settings. Run torrent progress animation only while it is visible and needed.
