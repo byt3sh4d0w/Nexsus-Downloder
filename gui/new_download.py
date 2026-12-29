@@ -266,7 +266,7 @@ class NewDownloadDialog(QDialog):
             if not ok:
                 return ""
 
-            headers = {"User-Agent": f"NexusDownloader/{APP_VERSION}"}
+            headers={"User-Agent": f"NexusDownloader/{APP_VERSION}", "Accept-Encoding": "identity"}
 
             with build_safe_http_client(
                 policy=policy,
@@ -305,7 +305,7 @@ class NewDownloadDialog(QDialog):
                             return name
 
                         # Don't download the file: consume at most one byte.
-                        next(r.iter_bytes(1), b"")
+                        next(r.iter_raw(1), b"")
                 except Exception:
                     pass
 

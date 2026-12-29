@@ -18,11 +18,13 @@ from core.security import (
     DestinationPolicy,
     DowngradeRefused,
     SafeNetworkBackend,
+    UnexpectedContentEncoding,
     get_shared_ssl_context,
     is_ip_allowed,
     is_verified_tls_context,
     redact_url,
     refuse_https_downgrade,
+    reject_content_encoding,
     validate_download_url,
 )
 from core.torrent import validate_torrent_rel_path
@@ -156,6 +158,42 @@ class Cycle3SecurityTests(unittest.TestCase):
             d_bad = Downloader("https://example.com/a", p, expected_sha256="0" * 64)
             with self.assertRaises(RuntimeError):
                 d_bad._check_integrity(p)
+
+
+class ContentEncodingMitigation(unittest.TestCase):
+    """Mitigates httpx CVE-2026-142228/142229: reject non-identity/stacked Content-Encoding before decoding."""
+
+    def test_rejects_stacked_and_compressed_content_encoding(self):
+        for header_val in ("gzip", "br", "deflate", "gzip, gzip, gzip", "identity, gzip"):
+            with self.subTest(header=header_val):
+                resp = httpx.Response(200, headers={"Content-Encoding": header_val})
+                with self.assertRaises(UnexpectedContentEncoding):
+                    reject_content_encoding(resp)
+
+    def test_allows_absent_and_identity_content_encoding(self):
+        for hdrs in ({}, {"Content-Encoding": "identity"}, {"Content-Encoding": "IDENTITY"}):
+            with self.subTest(headers=hdrs):
+                reject_content_encoding(httpx.Response(200, headers=hdrs))
+
+    def test_streaming_client_rejects_before_reading_body(self):
+        read_flag = []
+
+        class SpyStream(httpx.SyncByteStream):
+            def __iter__(self):
+                read_flag.append(True)
+                yield b"bomb"
+
+        client = Downloader("https://start.example/f", "x.bin")._client(None)
+        client._transport = httpx.MockTransport(
+            lambda _req: httpx.Response(200, headers={"Content-Encoding": "gzip, gzip"}, stream=SpyStream())
+        )
+        with client, self.assertRaises(UnexpectedContentEncoding):
+            with client.stream("GET", "https://start.example/f"):
+                pass
+        self.assertEqual(read_flag, [], "body must not be read or decoded when Content-Encoding is rejected")
+
+    def test_unexpected_content_encoding_is_not_retried(self):
+        self.assertEqual(_classify(UnexpectedContentEncoding("x")), "invalid")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ from .security import (
     DestinationPolicy,
     DowngradeRefused,
     MAX_REDIRECTS,
+    UnexpectedContentEncoding,
     build_safe_http_client,
     get_shared_ssl_context,
     is_verified_tls_context,
@@ -113,7 +114,7 @@ def _classify(exc):
             break
         if isinstance(e, _ExpiredError):
             return "expired"
-        if isinstance(e, (_NonRetryableError, DowngradeRefused, DestinationBlockedError)):
+        if isinstance(e, (_NonRetryableError, DowngradeRefused, DestinationBlockedError, UnexpectedContentEncoding)):
             return "invalid"
         if isinstance(e, httpx.HTTPStatusError):
             code = e.response.status_code
@@ -494,7 +495,7 @@ class Downloader:
                 ranges = r.status_code == 206 and bool(content_range)
                 md5 = r.headers.get("content-md5", "")
                 self._etag, self._last_modified = r.headers.get("etag", ""), r.headers.get("last-modified", "")
-                for _ in r.iter_bytes(1):
+                for _ in r.iter_raw(1):
                     break
                 return total, ranges, final_url, ctype, md5
 
@@ -813,7 +814,7 @@ class Downloader:
                     self._record_network_use(bind_ip)
                     chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 128 * 1024
                     with open(part, "ab" if append else "wb") as f:
-                        for chunk in r.iter_bytes(chunk_sz):
+                        for chunk in r.iter_raw(chunk_sz):
                             if not self._wait_if_paused():
                                 return False
                             self._rate_wait(len(chunk))
@@ -997,7 +998,7 @@ class Downloader:
                         range_bytes=max_len - local,
                     )
                     try:
-                        for data in r.iter_bytes(chunk_sz):
+                        for data in r.iter_raw(chunk_sz):
                             if abort.is_set() or not self._wait_if_paused():
                                 return False
                             if written + len(data) > max_len:
@@ -1304,7 +1305,7 @@ class Downloader:
                     chunk_sz = 64 * 1024 if self.speed_limit_bps > 0 else 256 * 1024
                     try:
                         with open(p, "ab", buffering=chunk_sz) as f:
-                            for data in r.iter_bytes(chunk_sz):
+                            for data in r.iter_raw(chunk_sz):
                                 if abort.is_set() or not self._wait_if_paused():
                                     return False
                                 if written + len(data) > max_len:

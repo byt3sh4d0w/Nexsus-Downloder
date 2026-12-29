@@ -112,3 +112,12 @@ third-party output. This notice makes no claim of exclusive copyright in the log
   musl, libfuse, squashfuse, zstd, zlib and mimalloc components are not listed as separate
   files in the bundle native inventory. The pinned runtime MIT notice and the bundled
   third-party license texts are included in Linux notices archives.
+
+## v10.9.0 upstream wheel security disclosure
+
+- `libtorrent 2.1.3` Linux x86_64 wheel statically embeds `OpenSSL 3.5.0` (Apache-2.0),
+  which is `POTENTIALLY AFFECTED` by `CVE-2025-66199` (TLS 1.3 `CompressedCertificate` DoS-only,
+  up to ~22 MiB per connection from a malicious HTTPS tracker or web seed; no RCE, memory
+  corruption, or info disclosure; fixed in OpenSSL `3.5.5`). Windows x64 (`OpenSSL 3.6.5`),
+  macOS x86_64 (`OpenSSL 3.6.3`), and macOS arm64 (`OpenSSL 4.1.0`) wheels are `NOT AFFECTED`.
+  `CVE-2026-84783` affects OpenSSL 4.0.0–4.0.2 only and does not affect any of the four wheels.

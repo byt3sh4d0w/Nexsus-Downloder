@@ -42,6 +42,24 @@ class DowngradeRefused(RuntimeError):
     """A redirect tried to move an HTTPS download onto plain HTTP."""
 
 
+class UnexpectedContentEncoding(RuntimeError):
+    """A server sent a non-identity Content-Encoding header when identity was requested."""
+
+
+def reject_content_encoding(response) -> None:
+    """Reject unexpected or stacked Content-Encoding headers (mitigates httpx CVE-2026-142228/142229)."""
+    values = [
+        v.strip().lower()
+        for raw in response.headers.get_list("content-encoding")
+        for v in raw.split(",")
+        if v.strip()
+    ]
+    if any(v != "identity" for v in values):
+        raise UnexpectedContentEncoding(
+            f"Refused: server sent unexpected Content-Encoding ({', '.join(values[:3])})."
+        )
+
+
 def authorize_test_loopback(host: str, port: int) -> None:
     """Register an ephemeral local test server (host, port) for isolated test suites."""
     h = (host or "").strip().lower()
@@ -287,7 +305,7 @@ def build_safe_http_client(
         verify=ssl_ctx,
         timeout=timeout or httpx.Timeout(connect=6.0, read=30.0, write=60.0, pool=15.0),
         headers=headers or {},
-        event_hooks={"request": hooks},
+        event_hooks={"request": hooks, "response": [reject_content_encoding]},
         transport=transport,
         trust_env=trust_env,
     )
